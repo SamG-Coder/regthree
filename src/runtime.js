@@ -12,6 +12,7 @@ import { compile } from './compile.js';
 import { COMMON, motionGLSL, presetShaders, spriteShaders, SKY, POST } from './glsl.js';
 import { EXTRA_GEOMS, buildCurveObject } from './runtime/geometry.js'; // --- geometry additions
 import * as MATS from './runtime/materials.js'; // materials additions
+import * as Stage from './runtime/lights.js'; // lights, shadows, cameras, environment
 
 const RIGS = {
   studio: { bg: '#0b0d12', sky: '#bcd0ff', ground: '#25252e', sun: '#ffffff', sunI: 2.2, dir: [5, 10, 7], env: 0.5, fog: '#0b0d12' },
@@ -180,6 +181,7 @@ export class RegThree {
 
   clearScene() {
     if (!this.scene) return;
+    Stage.stageDispose(this);
     this.scene.traverse(o => {
       if (o.isInstancedMesh) { o.dispose(); MATS.release(o); }
       if (o.material && !o.userData.keepMaterial) o.material.dispose();
@@ -208,7 +210,9 @@ export class RegThree {
     // lights
     const sunDir = new THREE.Vector3(...rig.dir).normalize();
     const sun = new THREE.DirectionalLight(rig.sun, rig.sunI); sun.position.copy(sunDir).multiplyScalar(50);
-    scene.add(sun, new THREE.HemisphereLight(rig.sky, rig.ground, 0.9));
+    const hemi = new THREE.HemisphereLight(rig.sky, rig.ground, 0.9);
+    scene.add(sun, hemi);
+    this.rigLights = { sun, hemi }; this.rigSky = null; this.groundMesh = null;
     U.rtSunDir.value.copy(sunDir); U.rtSunColor.value.set(rig.sun).multiplyScalar(rig.sunI * 0.35);
     U.rtSkyColor.value.set(rig.sky); U.rtGroundColor.value.set(rig.ground);
 
@@ -221,7 +225,7 @@ export class RegThree {
       sky.userData.ownGeometry = true; sky.frustumCulled = false; sky.renderOrder = -1;
       sky.onBeforeRender = (r, s, cam) => sky.position.copy(cam.position);
       sky.scale.setScalar(1000);
-      scene.add(sky);
+      scene.add(sky); this.rigSky = sky;
     } else scene.background = new THREE.Color(rig.bg);
 
     if (F.s || rig.stars) {
@@ -245,13 +249,14 @@ export class RegThree {
       const grid = new THREE.GridHelper(size, Math.round(size / 2), 0x888899, 0x444455);
       grid.material.transparent = true; grid.material.opacity = 0.35; grid.position.set(center[0], y + 0.01, center[2]);
       grid.userData.ownGeometry = true;
-      scene.add(ground, grid);
+      scene.add(ground, grid); this.groundMesh = ground;
     }
 
     const fogColor = new THREE.Color(rig.fog);
     U.rtFogColor.value.copy(fogColor);
     U.rtFogDensity.value = F.m ? 0.9 / (radius * 2.5) : 0;
     if (F.m) scene.fog = new THREE.FogExp2(fogColor, U.rtFogDensity.value);
+    Stage.stageSetup(this, plan, scene);
 
     // the scene itself: one InstancedMesh per draw
     const col = new THREE.Color();
@@ -266,23 +271,26 @@ export class RegThree {
       // motions move vertices on the GPU, so CPU bounds are a lie: skip culling for animated draws
       if (d.motions.length || d.bg || d.mat.shader) mesh.frustumCulled = false;
       else mesh.computeBoundingSphere();
+      Stage.stageMesh(this, mesh, d);
       scene.add(mesh);
     }
 
     // camera
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
-    const cam = new THREE.PerspectiveCamera(50, w / h, 0.05, 5000);
+    let cam = new THREE.PerspectiveCamera(50, w / h, 0.05, 5000);
     const vh = THREE.MathUtils.degToRad(25), hh = Math.atan(Math.tan(vh) * (w / h));
     const dist = radius / Math.sin(Math.min(vh, hh)) * 1.08; // fit the bounding sphere in the narrower FOV
     const c = new THREE.Vector3(...center);
     cam.position.copy(c).add(new THREE.Vector3(1, 0.7, 1.4).normalize().multiplyScalar(dist));
     cam.near = Math.max(0.05, dist / 200); cam.far = dist * 20 + 2000; cam.lookAt(c); cam.updateProjectionMatrix();
     this.camera = cam; this.target = c; this.camDist = dist;
+    Stage.stageCamera(this, plan); cam = this.camera;
     if (F.i) {
       this.controls = new OrbitControls(cam, this.renderer.domElement);
-      this.controls.target.copy(c); this.controls.enableDamping = true;
+      this.controls.target.copy(this.target); this.controls.enableDamping = true;
       this.controls.autoRotate = !!F.y; this.controls.autoRotateSpeed = 1.2;
     }
+    Stage.stageControls(this, plan);
 
     // post FX
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, F.u ? 2 : 1.5));
@@ -310,6 +318,7 @@ export class RegThree {
     }
     this.frames = 0; this.fpsT = performance.now();
     this.resize();
+    Stage.stageAfter(this, plan);
   }
 
   pointer(e, click) {
@@ -330,6 +339,7 @@ export class RegThree {
     this.composer?.setSize(w, h);
     if (this.fxPass) this.fxPass.uniforms.res.value.set(w * this.renderer.getPixelRatio(), h * this.renderer.getPixelRatio());
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    Stage.stageResize(this, w, h);
   }
 
   frame() {
@@ -344,7 +354,9 @@ export class RegThree {
       this.camera.lookAt(c);
     }
     if (this.fxPass) this.fxPass.uniforms.time.value = this.time;
-    if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    Stage.stageFrame(this, dt);
+    if (Stage.stageRender(this)) { /* fisheye / split views rendered it */ }
+    else if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     this.frames++;
     const now = performance.now();
     if (now - this.fpsT > 500) {

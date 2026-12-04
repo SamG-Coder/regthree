@@ -93,6 +93,8 @@ for (const file of ['README.md', 'docs/SPEC.md', 'docs/LLM_TRAINING_MANUAL.md', 
 
 (await import('./geometry.mjs')).default(ok, assert, throws); // --- geometry additions: test/geometry.mjs
 await (await import('./materials.mjs')).default({ ok, assert, throws }); // materials additions
+lightTests(ok, assert, throws); // lights/cameras (test/lights.mjs)
 console.log(`\n${pass} passed, ${fail} failed`);
 if (process.argv.includes('--explain')) for (const ex of EXAMPLES) console.log(`\n== ${ex.name}\n${ex.src}\n${explain(compile(ex.src))}`);
 process.exit(fail ? 1 : 0);
+import { lightTests } from './lights.mjs'; // hoisted: lights, shadows, cameras, environment

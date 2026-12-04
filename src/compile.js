@@ -10,6 +10,7 @@ import { withExtraLayouts, isSolidExtraLayout } from './layouts-extra.js';
 import { makeCurve, curveDraws, paintCurve } from './curves.js';
 // --- end geometry additions
 import * as MAT from './compile-materials.js'; // materials additions
+import { stageTerm, applyMods, finalizeStage, explainStage } from './compile-lights.js'; // lights/cameras
 
 export const MAX_INSTANCES = 300_000;
 export const MAX_RECURSION = 4;   // (?R) depth
@@ -307,6 +308,7 @@ export function compile(srcOrAst, opts = {}) {
       case 'any': return ANY_SHAPES.map(s => [inst(s, false)]);
       case 'backdrop': return [[inst(atom.shape, atom.wire, true)]];
       case 'anchor': ctx.anchors[atom.which] = true; return [[]];
+      case 'light': return [[{ ...inst('light', false, true), light: { kind: atom.kind, neg: atom.neg } }]]; // \p{Spot}: zero-width like \w, placed by layouts or @x,y,z
       case 'text': {
         // \Q...\E — literal text, quoted the regex way, built from voxels
         const vox = textVoxels(atom.text);
@@ -348,6 +350,7 @@ export function compile(srcOrAst, opts = {}) {
   }
 
   function compileTerm(term, scope) {
+    if (term.atom.type === 'stage') return stageTerm(ctx, term); // \p{Shadow=VSM} etc.
     const { atom, cls, quant: q } = term;
     const layout = (atom.type === 'group' && atom.layout) || scope.layout || 'grid';
     let alts = compileAtomAlts(atom, scope);
@@ -408,6 +411,7 @@ export function compile(srcOrAst, opts = {}) {
         else it.mo = [...it.mo, ...look.motions.filter(m => !it.neg?.has(m.name)).map(m => ({ name: m.name, speed: m.speed * speedMul }))];
       }
     }
+    applyMods(out, term.mods); // (?c-r-t:…)
     return out;
   }
 
@@ -426,6 +430,8 @@ export function compile(srcOrAst, opts = {}) {
 }
 
 function finalize(all, flags, ctx, ast) {
+  const lightItems = all.filter(it => it.light); // lights are not instances: they go to plan.stage
+  if (lightItems.length) all = all.filter(it => !it.light);
   // bounds of the solid scene
   let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   for (const it of all) if (solidItem(it)) {
@@ -448,6 +454,8 @@ function finalize(all, flags, ctx, ast) {
   // --- geometry additions: pull out curves and invisible points before merging
   const curveItems = all.filter(it => it.curve);
   all = all.filter(it => !it.curve && !it.pt);
+  const stage = finalizeStage(lightItems, all, ctx, flags, { center, radius }); // may add fake-light particles
+
   // merge into draws
   const map = new Map();
   for (const it of all) {
@@ -456,9 +464,11 @@ function finalize(all, flags, ctx, ast) {
     if (it.g === 'terrain' && !m.shader) m = { ...m, shader: 'terrain' };
     const mat = { glow: !!m.glow, metal: !!m.metal, glass: !!m.glass, wire: !!(m.wire || it.wire), flat: !!m.flat, shader: m.shader ?? null, model: m.model ?? null };
     const motions = it.mo;
-    const key = [it.g, mat.glow, mat.metal, mat.glass, mat.wire, mat.flat, mat.shader, motions.map(x => x.name + x.speed).join(','), MAT.drawKeyPart(it, mat)].join('|');
+    const shadow = { cast: it.cast !== false, receive: it.recv !== false }; // (?-c) / (?-r)
+    const key = [it.g, mat.glow, mat.metal, mat.glass, mat.wire, mat.flat, mat.shader, motions.map(x => x.name + x.speed).join(','), MAT.drawKeyPart(it, mat)].join('|')
+      + (shadow.cast ? '' : '|nocast') + (shadow.receive ? '' : '|norecv');
     let d = map.get(key);
-    if (!d) map.set(key, d = { key, geom: it.g, mat, motions, bg: it.bg, list: [] });
+    if (!d) map.set(key, d = { key, geom: it.g, mat, motions, bg: it.bg, shadow, list: [] });
     d.list.push(it);
   }
 
@@ -474,7 +484,7 @@ function finalize(all, flags, ctx, ast) {
     const detail = count > LOD_THRESHOLD ? 'lo' : 'hi';
     const tris = triangles(d.geom, detail) * count;
     instances += count; triTotal += tris;
-    draws.push({ key: d.key, geom: d.geom, detail, mat: d.mat, motions: d.motions, bg: d.bg, count, triangles: tris, matrices, colors, ...MAT.finalizeDraw(d) });
+    draws.push({ key: d.key, geom: d.geom, detail, mat: d.mat, motions: d.motions, bg: d.bg, shadow: d.shadow, count, triangles: tris, matrices, colors, ...MAT.finalizeDraw(d) });
   }
 
   for (const d of curveDraws(curveItems, hexToRgb('#e0e1dd'))) { draws.push(d); instances += d.count; triTotal += d.triangles; } // --- geometry additions
@@ -497,7 +507,7 @@ function finalize(all, flags, ctx, ast) {
   const { start, end } = ctx.anchors;
   const rig = start && end ? 'night' : start ? 'day' : end ? 'dusk' : 'studio';
   return {
-    version: 1, rig, flags, draws, warnings: W,
+    version: 1, rig, flags, draws, warnings: W, stage,
     bounds: { min: mn, max: mx, center, radius, empty },
     stats: { draws: draws.length, instances, triangles: triTotal, groups: ast.groupCount },
   };
@@ -517,6 +527,7 @@ export function explain(plan) {
     const mo = d.motions.map(x => `${x.name}${x.speed !== 1 ? ':' + +x.speed.toFixed(3) : ''}`).join(',') || '-';
     L.push(`  ${String(i + 1).padStart(2)} ${d.geom.padEnd(10)} ${d.detail.padEnd(7)} ${fmt(d.count).padEnd(9)} ${m.padEnd(20)} ${mo}`);
   });
+  L.push(...explainStage(plan.stage));
   if (plan.warnings.length) { L.push(''); for (const w of plan.warnings) L.push(`warning: ${w}`); }
   return L.join('\n');
 }

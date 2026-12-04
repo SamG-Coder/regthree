@@ -11,11 +11,13 @@ export function highlight(src) {
     [/\\N\{[^}]*\}?/y, 't-esc'], // --- geometry additions: \N{klein}
     [/\(\?[>|]|\(\?\((?:\d+|R\d*|DEFINE)\)?/y, 't-grp'], // --- geometry additions: (?>…) (?|…) (?(1)…)
     [/\\[1-9][0-9]*/y, 't-grp'],
+    [/\\[pP]\{[^}]*\}?/y, 't-esc'], // lights/cameras: \p{Spot} \p{Camera=Iso}
     [/\\./y, 't-esc'],
     [/\[(?:\[:\^?[a-z]*:\]|[^\]])*\]?/y, 't-cls'], // [:posix:] items nest inside a class (materials additions)
     [/\{\d*(?:,[\d.]*)?\}?[?+]?|[*+?][?+]?/y, 't-q'],
     [/\(\?[=!][^)]*\)?/y, 't-look'],
     [/\(\?R\)|\(\?0\)/y, 't-rec'],
+    [/\(\?\^?[a-z]*(?:-[a-z]*)?[:)]/y, 't-grp'], // lights/cameras: (?-c:…) (?t)
     [/\(\?<[A-Za-z_]*>?|\(\?:|\(|\)/y, 't-grp'],
     [/\|/y, 't-alt'],
     [/[\^$]/y, 't-anc'],

@@ -2,6 +2,7 @@ import { MATERIAL_EXAMPLES } from './examples-materials.js'; // materials additi
 // Golden examples. These are the canonical training set: every one is tested (npm test)
 // and mirrored to examples/*.r3 by `node bin/r3.mjs examples`.
 import { GEOMETRY_EXAMPLES } from './examples-geometry.js'; // --- geometry additions
+import { LIGHT_EXAMPLES } from './examples-lights.js';
 export const EXAMPLES = [
   {
     name: 'hello-box',
@@ -188,4 +189,5 @@ export const EXAMPLES = [
   },
   ...GEOMETRY_EXAMPLES, // --- geometry additions
   ...MATERIAL_EXAMPLES, // materials additions
+  ...LIGHT_EXAMPLES,
 ];
