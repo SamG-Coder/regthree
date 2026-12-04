@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "playground", "runtimeExecutable": "node", "runtimeArgs": ["tools/serve.mjs", "5173"], "port": 5173 }
+    { "name": "playground", "runtimeExecutable": "node", "runtimeArgs": ["tools/serve.mjs", "5173"], "port": 5173 },
+    { "name": "playground-fx", "runtimeExecutable": "node", "runtimeArgs": ["tools/serve.mjs", "5177"], "port": 5177 }
   ]
 }

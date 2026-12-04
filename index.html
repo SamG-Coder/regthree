@@ -33,6 +33,7 @@
   .t-esc { color: var(--esc); } .t-cls { color: var(--cls); } .t-q { color: var(--quant); font-weight: 600; } .t-grp { color: var(--grp); }
   .t-look { color: var(--look); } .t-anc { color: var(--anchor); font-weight: 700; } .t-slash { color: var(--slash); font-weight: 700; }
   .t-flag { color: var(--quant); font-style: italic; } .t-txt { color: var(--txt); text-decoration: underline dotted; } .t-cmt { color: var(--cmt); font-style: italic; }
+  .t-verb { color: #ff9e64; font-weight: 700; } /* --- fx/compute additions: (*VERB) --- */
   .t-alt { color: var(--slash); } .t-rec { color: #ff5555; background: #ff555522; border-radius: 3px; }
   .out { flex: 0 0 auto; max-height: 30%; overflow: auto; padding: 10px 14px; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; color: var(--dim); border-bottom: 1px solid var(--line); }
   .out.err { color: #ff6e6e; white-space: pre-wrap; }
@@ -74,7 +75,7 @@
 <script type="module">
 import { EXAMPLES } from './src/examples.js';
 import { explain, compile } from './src/compile.js';
-import { SHAPES, BACKDROPS, LAYOUTS, LOCAL_MOTIONS, WORLD_MOTIONS, MACRO_MOTIONS, SHADERS, FLAGS } from './src/parse.js';
+import { SHAPES, BACKDROPS, LAYOUTS, LOCAL_MOTIONS, WORLD_MOTIONS, MACRO_MOTIONS, SHADERS, FLAGS, VERBS } from './src/parse.js';
 import { highlight } from './src/highlight.js';
 import { LIGHT_KINDS, STAGE } from './src/parse.js'; // lights/cameras cheat sheet
 import { roll } from './src/roll.js';
@@ -165,6 +166,7 @@ ${row('^…', 'day sky')}${row('…$', 'dusk sky')}${row('^…$', 'night (full m
 <p>lights: ${LIGHT_KINDS.map(k => ins(`(?<ring>\\p{${k[0].toUpperCase() + k.slice(1)}}[@0,6,0]{3,3})`)).join(' ')} <span class="tag">\\P{…} = anti-light</span></p>
 <p>stage: ${Object.entries(STAGE).map(([k, v]) => ins(`\\p{${k[0].toUpperCase() + k.slice(1)}${v.values ? '=' + v.values[Math.min(1, v.values.length - 1)] : v.number ? '=' + (k === 'time' ? 17.5 : v.number[1] > 2 ? 2 : 0.5) : ''}}`)).join(' ')}</p>
 <table>${row('(?-c:…) (?-r:…)', 'no cast / no receive shadows')}${row('(?t:…)', 'camera target')}</table>
+<h3>Verbs (*NAME:arg) = post FX, time, audio, XR, perf</h3><table>${Object.entries(VERBS).filter(([, v]) => !v.alias).map(([k, v]) => row(ins(`(*${k})`), v.doc)).join('')}</table>
 <h3>Flags</h3><table>${Object.entries(FLAGS).map(([k, v]) => row(k, v)).join('')}</table>
 <p class="tag">Click any <code>blue code</code> to append it. Full docs: <a href="docs/SPEC.md" style="color:var(--grp)">SPEC.md</a> · <a href="docs/LLM_TRAINING_MANUAL.md" style="color:var(--grp)">LLM manual</a></p>`;
 $('cheat').addEventListener('click', e => {

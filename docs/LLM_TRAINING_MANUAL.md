@@ -35,6 +35,13 @@ LIGHT  ^ day, $ dusk, ^…$ night, none = studio.
 GROUPS (...) capture, \1 backref, a|b pick-one, (?R) recurse at 45% (fractal).
 FLAGS  g ground i orbit-controls m mist s stars y auto-camera d hud u bloom x extended(whitespace ok)
        v vaporwave k kaleidoscope p pixel t trip c crt o outline h hyper-speed
+       b beat j glitch n noir q quality(SSAO+SMAA) r rewind w trails z slow-mo
+VERBS  (*NAME) or (*NAME:arg), zero-width, whole-program, put them before the closing /. Never quantify them.
+       post (*SSAO) (*DOF:6) (*TILTSHIFT) (*BLOOM:0.9) (*AFTERIMAGE) (*GLITCH) (*FILM) (*HALFTONE) (*PIXELATE:6)
+       (*OUTLINE) (*SOBEL) (*RGBSHIFT) (*LUT:noir|sepia|warm|cool|teal|vapor|matrix|blood|gameboy) (*SMAA) (*FAIL)
+       time (*SLOWMO:0.25) (*REVERSE) (*PAUSE:t) (*DOLLY:16)  audio (*BEAT:120) (*TONE:110) (*THEREMIN) (*MIC)
+       xr (*VR) (*AR)  perf (*BENCH:5) (*HUD).  Mobile: at most 2 cheap post verbs (LUT FILM RGBSHIFT FXAA).
+GPU    (?=boids) flock, (?=gravity) orbits, (?=cloth) on (?<wall>\b{900}); one per draw. (?=beat,groove,morph,rave).
 RULES  Always add i and y unless told otherwise. Keep instances <= 300000. Prefer one big quantifier
        over many small terms. Classes go AFTER the atom. Lookaheads go AFTER the quantifier.
 NAMED  \N{d4|d6|d8|d10|d12|d20|gem|crystal|rock|roundbox|klein|mobius|shell|torusknot|hexagon|moon|bolt|house}

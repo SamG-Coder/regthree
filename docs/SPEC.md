@@ -580,3 +580,77 @@ Zero-width, cannot be quantified or animated, last one wins. A class on a settin
 ```
 /(?<ring>\p{Disco}[@0,9,0]{4,3})(?<grid>\m[silver! 1.2]{16})(?=dance:0.5)/gly
 ```
+
+---
+
+## 17. Verbs `(*NAME)`, flags `b j n q r w z`, audio & compute motions (post FX · compute · audio · XR)
+
+*Full reference, costs and recipes: [`docs/POSTFX_COMPUTE_AUDIO_XR.md`](POSTFX_COMPUTE_AUDIO_XR.md).*
+
+### 17.1 Grammar
+
+```ebnf
+atom      = … | verb ;
+verb      = "(*" VERB_NAME [ ( ":" | "=" ) verb_arg ] ")" ;   (* PCRE verb syntax *)
+VERB_NAME = "A".."Z" | "_" { "A".."Z" | "_" } ;
+verb_arg  = number | lowercase_name ;
+flag      = … | "b" | "j" | "n" | "q" | "r" | "w" | "z" ;
+```
+
+A verb is a **zero-width, program-wide** atom: it produces no instances, takes no space in a sequence, and applies to
+the whole program no matter where it appears (like PCRE's start-of-pattern options, and like flags). A verb may not be
+followed by a quantifier, class or lookahead ("Nothing to repeat/paint/animate: the verb … is zero-width"). Names are
+UPPERCASE; unknown names, wrong argument types and out-of-range arguments are errors with suggestions. Verbs inside a
+`(?R)` recursion are counted once. When a verb is given twice, the last one wins; a verb's argument wins over a flag.
+
+### 17.2 Verbs
+
+| Group | Verbs |
+|-------|-------|
+| post (in composer order) | `(*PIXELATE:6)` `(*SSAO:1)` `(*DOF:6)`=`(*BOKEH)` `(*GTAO:1)` `(*SAO:1)` `(*TILTSHIFT:6)` `(*OUTLINE:2)` `(*BLOOM:0.9)` `(*AFTERIMAGE:0.92)`=`(*TRAILS)` `(*RGBSHIFT:0.004)` `(*HALFTONE:4)` `(*DOTSCREEN:1.2)` `(*SOBEL)` `(*GLITCH:1)` `(*FILM:0.5)` `(*LUT:teal)` `(*FXAA)` `(*SMAA)` |
+| LUT names | `noir sepia warm cool teal vapor matrix blood gameboy invert` |
+| time | `(*SLOWMO:0.25)` `(*REVERSE)` `(*PAUSE:1)` `(*SKIP:2)` `(*DOLLY:16)` (camera `AnimationMixer`) |
+| audio | `(*BEAT:120)` `(*TONE:110)` `(*THEREMIN)` `(*MIC)` (button-only) |
+| xr | `(*VR)` `(*AR)` |
+| perf | `(*BENCH:5)` `(*HUD)` `(*LIMIT_MATCH=n)` (instance budget) |
+| PCRE classics | `(*FAIL)`=`(*F)` (glitch + blood LUT + RGB shift) · `(*ACCEPT)` (warm LUT + bloom) · `(*UTF)` `(*UCP)` (ignored) |
+
+Numbers in the table are the defaults used when the argument is omitted.
+
+The composer order is fixed: render → SSAO+DOF (one pass reading the real depth buffer) → GTAO → SAO → TILTSHIFT →
+OUTLINE → BLOOM → AFTERIMAGE → flags `v k p t c o` → RGBSHIFT → HALFTONE → DOTSCREEN → SOBEL → GLITCH → FILM →
+OutputPass → LUT → FXAA → SMAA. Flag `u` contributes `(*BLOOM:0.55)`. Without any FX there is no composer.
+The plan carries all of this as data (`plan.fx`: `passes` with costs, `time`, `audio`, `xr`, `perf`, `compute`).
+
+### 17.3 Flags
+
+| Flag | Name | Same as |
+|------|------|---------|
+| `b` | beat | `(*BEAT)` |
+| `j` | jank | `(*GLITCH)` |
+| `n` | noir | `(*LUT:noir)(*FILM:0.6)` |
+| `q` | quality | `(*SSAO)(*SMAA)` |
+| `r` | rewind | `(*REVERSE)` |
+| `w` | whoosh | `(*AFTERIMAGE)` |
+| `z` | zzz | `(*SLOWMO:0.3)` |
+
+### 17.4 Motions
+
+| Motion | Kind | Meaning |
+|--------|------|---------|
+| `beat` | local | scale with the audio kick |
+| `groove` | world | jump with the audio kick |
+| `morph` | local | blend toward a sphere, then a cube, and back |
+| `rave` | macro | `beat, groove, spin` |
+| `boids` | GPU compute | flocking; state in float textures (`GPUComputationRenderer`) |
+| `gravity` | GPU compute | orbits around the center + sampled n-body |
+| `cloth` | GPU compute | Verlet cloth over texel neighbours, top row pinned, wind |
+
+At most one compute motion per draw (the last wins, with a warning) and at most 262,144 instances in a compute draw.
+Compute motions keep the one-draw-per-key invariant: they only add a texture read to the vertex shader.
+
+```
+/^(?<scatter>\v[cyan-hotpink 0.6]{3000})(?=boids)(*AFTERIMAGE:0.85)$/iy
+/(?<ring>\m[white!]{12})(?=morph:0.5,spin:0.2)(*DOF:10)(*FILM:0.8)(*LUT:noir)(*VR)/igy
+/(?<tower>\b[cyan-violet*]{30})(?=explode)/iyrw
+```

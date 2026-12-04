@@ -13,6 +13,7 @@ import { COMMON, motionGLSL, presetShaders, spriteShaders, SKY, POST } from './g
 import { EXTRA_GEOMS, buildCurveObject } from './runtime/geometry.js'; // --- geometry additions
 import * as MATS from './runtime/materials.js'; // materials additions
 import * as Stage from './runtime/lights.js'; // lights, shadows, cameras, environment
+import { fxUniforms, fxBuild, fxTimeStep, fxPreRender, fxPostRender, fxResize, fxClear } from './runtime/fx.js'; // --- fx/compute additions ---
 
 const RIGS = {
   studio: { bg: '#0b0d12', sky: '#bcd0ff', ground: '#25252e', sun: '#ffffff', sunI: 2.2, dir: [5, 10, 7], env: 0.5, fog: '#0b0d12' },
@@ -144,6 +145,7 @@ export class RegThree {
     const shared = { rtTime: U.rtTime, rtSunDir: U.rtSunDir, rtSunColor: U.rtSunColor, rtSkyColor: U.rtSkyColor, rtGroundColor: U.rtGroundColor,
       rtFogColor: U.rtFogColor, rtFogDensity: U.rtFogDensity, rtMouse: U.rtMouse, rtClick: U.rtClick, rtCenter: U.rtCenter,
       rtMouseR: U.rtMouseR, rtClickT: U.rtClickT, rtRadius: U.rtRadius };
+    fxUniforms(this, d, shared); // --- fx/compute additions: audio + GPU-compute uniforms ---
     const own = MATS.materialFor(this, d, shared); if (own) return own; // materials additions: [:model:], textures, extra &shaders
     if (d.geom === 'dot' || d.geom.startsWith('emoji:')) {
       const emoji = d.geom !== 'dot';
@@ -190,6 +192,7 @@ export class RegThree {
     this.controls?.dispose(); this.controls = null;
     this.composer?.dispose(); this.composer = null;
     this.hud?.remove(); this.hud = null;
+    fxClear(this); // --- fx/compute additions ---
   }
 
   build(plan) {
@@ -292,22 +295,9 @@ export class RegThree {
     }
     Stage.stageControls(this, plan);
 
-    // post FX
+    // post FX: flags + (*VERBS), built from plan.fx.passes in src/runtime/fx.js  --- fx/compute additions ---
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, F.u ? 2 : 1.5));
-    const fx = ['v', 'k', 'p', 't', 'c', 'o'].filter(k => F[k]);
-    if (F.u || fx.length) {
-      const comp = new EffectComposer(this.renderer);
-      comp.addPass(new RenderPass(scene, cam));
-      if (F.u) comp.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.4, 0.85));
-      if (fx.length) {
-        const pass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, time: { value: 0 }, res: { value: new THREE.Vector2(w, h) } }, ...POST });
-        const names = { v: 'VAPOR', k: 'KALEIDO', p: 'PIXEL', t: 'TRIP', c: 'CRT', o: 'OUTLINE' };
-        pass.material.defines = Object.fromEntries(fx.map(k => [names[k], '']));
-        comp.addPass(pass); this.fxPass = pass;
-      } else this.fxPass = null;
-      comp.addPass(new OutputPass());
-      this.composer = comp;
-    }
+    fxBuild(this, plan, scene, cam, w, h);
 
     if (F.d) {
       this.hud = document.createElement('div');
@@ -338,6 +328,7 @@ export class RegThree {
     this.renderer.setSize(w, h);
     this.composer?.setSize(w, h);
     if (this.fxPass) this.fxPass.uniforms.res.value.set(w * this.renderer.getPixelRatio(), h * this.renderer.getPixelRatio());
+    fxResize(this, w, h); // --- fx/compute additions ---
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     Stage.stageResize(this, w, h);
   }
@@ -345,7 +336,10 @@ export class RegThree {
   frame() {
     if (!this.scene || !this.camera) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
-    this.time += dt * (this.plan.flags.h ? 3 : 1);
+    const sdt = fxTimeStep(this, dt); // --- fx/compute additions: (*SLOWMO) (*REVERSE) (*PAUSE) (*SKIP) ---
+    if (sdt === null) return;
+    const step = sdt * (this.plan.flags.h ? 3 : 1);
+    this.time += step;
     this.U.rtTime.value = this.time;
     if (this.controls) this.controls.update(dt);
     else if (this.plan.flags.y) {
@@ -355,8 +349,10 @@ export class RegThree {
     }
     if (this.fxPass) this.fxPass.uniforms.time.value = this.time;
     Stage.stageFrame(this, dt);
+    fxPreRender(this, step); // --- fx/compute additions ---
     if (Stage.stageRender(this)) { /* fisheye / split views rendered it */ }
-    else if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    else if (this.composer && !this.renderer.xr.isPresenting) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    fxPostRender(this);
     this.frames++;
     const now = performance.now();
     if (now - this.fpsT > 500) {

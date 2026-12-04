@@ -3,6 +3,7 @@ import { MATERIAL_EXAMPLES } from './examples-materials.js'; // materials additi
 // and mirrored to examples/*.r3 by `node bin/r3.mjs examples`.
 import { GEOMETRY_EXAMPLES } from './examples-geometry.js'; // --- geometry additions
 import { LIGHT_EXAMPLES } from './examples-lights.js';
+import { EXAMPLES_FX } from './examples-fx.js'; // --- fx/compute additions ---
 export const EXAMPLES = [
   {
     name: 'hello-box',
@@ -190,4 +191,5 @@ export const EXAMPLES = [
   ...GEOMETRY_EXAMPLES, // --- geometry additions
   ...MATERIAL_EXAMPLES, // materials additions
   ...LIGHT_EXAMPLES,
+  ...EXAMPLES_FX, // --- fx/compute additions ---
 ];

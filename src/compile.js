@@ -11,6 +11,7 @@ import { makeCurve, curveDraws, paintCurve } from './curves.js';
 // --- end geometry additions
 import * as MAT from './compile-materials.js'; // materials additions
 import { stageTerm, applyMods, finalizeStage, explainStage } from './compile-lights.js'; // lights/cameras
+import { planFx, explainFx } from './fx-plan.js'; // --- fx/compute additions ---
 
 export const MAX_INSTANCES = 300_000;
 export const MAX_RECURSION = 4;   // (?R) depth
@@ -264,7 +265,7 @@ export function compile(srcOrAst, opts = {}) {
   const src = typeof srcOrAst === 'string' ? srcOrAst : (opts.source ?? '');
   const ast = typeof srcOrAst === 'string' ? parse(srcOrAst) : srcOrAst;
   const rng = mulberry32(opts.seed ?? hashString(src));
-  const ctx = { src, rng, groups: [], anchors: { start: false, end: false }, warnings: [], depth: 0, literal: null, matched: [], groupTotal: ast.groupCount };
+  const ctx = { src, rng, groups: [], anchors: { start: false, end: false }, warnings: [], depth: 0, literal: null, matched: [], groupTotal: ast.groupCount, verbs: [] };
   const fail = (msg, pos, kind = 'RegThreeError') => { throw new RegThreeError(msg, src, pos, kind); };
 
   function compileAlts(node, scope) {
@@ -309,6 +310,7 @@ export function compile(srcOrAst, opts = {}) {
       case 'backdrop': return [[inst(atom.shape, atom.wire, true)]];
       case 'anchor': ctx.anchors[atom.which] = true; return [[]];
       case 'light': return [[{ ...inst('light', false, true), light: { kind: atom.kind, neg: atom.neg } }]]; // \p{Spot}: zero-width like \w, placed by layouts or @x,y,z
+      case 'verb': if (!ctx.depth) ctx.verbs.push(atom); return [[]]; // --- fx/compute additions: zero-width, program-wide ---
       case 'text': {
         // \Q...\E — literal text, quoted the regex way, built from voxels
         const vox = textVoxels(atom.text);
@@ -506,8 +508,9 @@ function finalize(all, flags, ctx, ast) {
 
   const { start, end } = ctx.anchors;
   const rig = start && end ? 'night' : start ? 'day' : end ? 'dusk' : 'studio';
+  const fx = planFx(ctx.verbs, flags, draws, W, { instances, src: ctx.src }); // --- fx/compute additions ---
   return {
-    version: 1, rig, flags, draws, warnings: W, stage,
+    version: 1, rig, flags, draws, warnings: W, stage, fx,
     bounds: { min: mn, max: mx, center, radius, empty },
     stats: { draws: draws.length, instances, triangles: triTotal, groups: ast.groupCount },
   };
@@ -528,6 +531,7 @@ export function explain(plan) {
     L.push(`  ${String(i + 1).padStart(2)} ${d.geom.padEnd(10)} ${d.detail.padEnd(7)} ${fmt(d.count).padEnd(9)} ${m.padEnd(20)} ${mo}`);
   });
   L.push(...explainStage(plan.stage));
+  if (plan.fx) for (const line of explainFx(plan.fx)) L.push(line); // --- fx/compute additions ---
   if (plan.warnings.length) { L.push(''); for (const w of plan.warnings) L.push(`warning: ${w}`); }
   return L.join('\n');
 }

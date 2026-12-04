@@ -7,6 +7,7 @@ import { parse, SHAPES, LAYOUTS, LOCAL_MOTIONS, WORLD_MOTIONS, MACRO_MOTIONS, SH
 import { NAMED_GEOMETRIES, LAYOUT_MODS } from '../src/geometry-table.js'; // --- geometry additions
 import { MATERIAL_MODELS, TEXTURES } from '../src/parse.js'; // materials additions
 import { LIGHTS, STAGE, MODIFIERS } from '../src/parse.js'; // lights/cameras
+import { VERBS, LUTS } from '../src/parse.js'; // --- fx/compute additions ---
 import { compile, explain } from '../src/compile.js';
 import { EXAMPLES } from '../src/examples.js';
 import { roll } from '../src/roll.js';
@@ -64,6 +65,7 @@ try {
         ...Object.keys(LIGHTS).flatMap(k => [`\\p{${k}}`, `\\P{${k}}`]),
         ...Object.entries(STAGE).flatMap(([k, v]) => [`\\p{${k}}`, ...(v.values ?? []).map(x => `\\p{${k}=${x}}`), ...(v.negate ? [`\\P{${k}}`] : [])]),
         ...Object.keys(MODIFIERS).flatMap(m => [`(?${m}:`, `(?-${m}:`, `(?${m})`, `(?-${m})`]), '(?^:', 'aefl');
+      v.push(...Object.keys(VERBS).map(v => `(*${v}`), ':', '=', ...LUTS, 'bjnqrwz'); // --- fx/compute additions ---
       console.log(v.join('\n'));
       break;
     }
