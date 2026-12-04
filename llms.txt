@@ -1,0 +1,27 @@
+# RegThree
+
+> Regex syntax that compiles to GPU-instanced three.js scenes. A joke language for AIs, with serious docs.
+> Output one or more /pattern/flags literals. Atoms are shapes, quantifiers are instancing, named groups are
+> layouts, classes are materials, lookaheads are GPU motions, anchors are lighting, flags and (*VERBS) are
+> scene options and post-processing.
+
+Read in this order:
+
+- [LLM training manual](docs/LLM_TRAINING_MANUAL.md): §0 is a paste-able system prompt covering the whole language; then the decoding procedure, thesauri, golden examples, anti-patterns, budgets.
+- [Spec](docs/SPEC.md): normative grammar (EBNF) and semantics, §1–13 core, §14 geometry, §15 materials, §16 lights/cameras, §17 verbs/FX.
+- [Performance](docs/PERFORMANCE.md): what costs a draw call, what is free.
+
+Area guides:
+
+- [Geometry and layouts](docs/GEOMETRY_AND_LAYOUTS.md): `\N{…}` shapes, `(?>…)` tubes, `(?|…)` lines, conditionals, 48 layouts.
+- [Materials and shaders](docs/MATERIALS_AND_SHADERS.md): `[[:model:]]`, `[[:texture:]]`, `&shader` presets, GLSL contract.
+- [Lights and cameras](docs/LIGHTS_AND_CAMERAS.md): `\p{Spot}`, `\p{Shadow=VSM}`, `\p{Camera=Iso}`, environment.
+- [Post FX, compute, audio, XR](docs/POSTFX_COMPUTE_AUDIO_XR.md): `(*SSAO)`, `(*BOIDS)`, `(*BEAT:120)`, `(*VR)`.
+
+Tools:
+
+- `node bin/r3.mjs check -e "/…/"` validates and prints a caret-pointed error with a suggestion.
+- `node bin/r3.mjs explain -e "/…/"` prints draw calls, instances, triangles and warnings.
+- `node bin/r3.mjs vocab` prints every token (for grammar-constrained decoding).
+- `node bin/r3.mjs roll 10` prints random valid programs (synthetic data).
+- `examples/*.r3`: 80 tested golden programs, each with a title and an intent line.

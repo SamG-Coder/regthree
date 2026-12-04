@@ -21,6 +21,12 @@ source ──parse.js──▶ AST ──compile.js──▶ plan (pure data) �
 | `src/highlight.js` | syntax highlighter for the playground | no |
 | `src/roll.js` | random valid program generator | no |
 | `src/examples.js` | golden examples (tested; mirrored to `examples/*.r3`) | no |
+| `src/geometry-table.js` `src/layouts-extra.js` `src/curves.js` | `\N{…}` table, 26 extra layouts + `_mods`, curve draws for `(?>…)` / `(?\|…)` | no |
+| `src/compile-materials.js` `src/glsl-materials.js` | `[[:model:]]` / `[[:texture:]]` keys and atlases; extra `&shaders` | no |
+| `src/compile-lights.js` `src/glsl-lights.js` | `\p{…}` lights + stage settings, `(?c-r-t:…)` modifiers | no |
+| `src/fx-plan.js` `src/glsl-fx.js` | `(*VERB)` planning, FX/compute/audio GLSL | no |
+| `src/runtime/{geometry,materials,lights,fx,compute,audio,xr,perf}.js` | runtime per area, hooked from `runtime.js` | **yes** |
+| `src/examples-{geometry,materials,lights,fx}.js` | per-area golden examples, spread into `EXAMPLES` | no |
 | `index.html` | playground (import map pins three@0.170.0 from jsDelivr) | yes |
 | `bin/r3.mjs` | CLI: explain / check / ast / plan / roll / examples / vocab | no |
 | `test/run.mjs` | tests: parser, compiler, every example, every untagged doc code block | no |
