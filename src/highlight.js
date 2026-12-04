@@ -8,6 +8,8 @@ export function highlight(src) {
     [/\(\?#[^)]*\)?/y, 't-cmt'],
     [/\\Q[\s\S]*?(?:\\E|$)/y, 't-txt'],
     [/\\u\{[0-9a-fA-F]*\}?/y, 't-esc'],
+    [/\\N\{[^}]*\}?/y, 't-esc'], // --- geometry additions: \N{klein}
+    [/\(\?[>|]|\(\?\((?:\d+|R\d*|DEFINE)\)?/y, 't-grp'], // --- geometry additions: (?>…) (?|…) (?(1)…)
     [/\\[1-9][0-9]*/y, 't-grp'],
     [/\\./y, 't-esc'],
     [/\[[^\]]*\]?/y, 't-cls'],

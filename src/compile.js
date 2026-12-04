@@ -4,6 +4,11 @@
 
 import { parse, RegThreeError, ANY_SHAPES } from './parse.js';
 import { textVoxels } from './font.js';
+// --- geometry additions (named geometries, extra layouts, curves through copies) — see docs/GEOMETRY_AND_LAYOUTS.md
+import { NAMED_GEOMETRIES } from './geometry-table.js';
+import { withExtraLayouts, isSolidExtraLayout } from './layouts-extra.js';
+import { makeCurve, curveDraws, paintCurve } from './curves.js';
+// --- end geometry additions
 
 export const MAX_INSTANCES = 300_000;
 export const MAX_RECURSION = 4;   // (?R) depth
@@ -27,6 +32,7 @@ export const TRIANGLES = {
   gear: [520, 260], capsule: [1024, 160], ring: [192, 48], cross: [36, 36], teapot: [6144, 1536],
   dot: [2, 2], emoji: [2, 2],
 };
+for (const [k, v] of Object.entries(NAMED_GEOMETRIES)) { TRIANGLES[k] = v.tris; DEFAULT_COLORS[k] = v.color; } // --- geometry additions
 export const triangles = (g, detail) => TRIANGLES[g.startsWith('emoji:') ? 'emoji' : g][detail === 'lo' ? 1 : 0];
 
 /* ---------------------------------------------------------------- math */
@@ -96,7 +102,7 @@ function gradientAt(stops, t) {
 /* ---------------------------------------------------------------- layouts */
 // Each layout: (n, spread, cell, rng, halfExtents) -> array of matrices. `cell` = natural spacing for the content.
 const TAU = Math.PI * 2, GOLDEN = 2.399963229728653;
-export const LAYOUT_FNS = {
+export const LAYOUT_FNS = withExtraLayouts({ // --- geometry additions: extra layouts + base_mod names
   grid(n, s, c) {
     const side = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / side), d = c * s;
     return Array.from({ length: n }, (_, i) => compose(((i % side) - (side - 1) / 2) * d, 0, (Math.floor(i / side) - (rows - 1) / 2) * d, Q0, 1));
@@ -234,17 +240,18 @@ export const LAYOUT_FNS = {
       return compose(Math.cos(a) * r, y, Math.sin(a) * r, quatEuler(rng() * TAU, rng() * TAU, 0), 0.35 + rng() * 0.6 * (1 - k * 0.5));
     });
   },
-};
+});
 
 /* ---------------------------------------------------------------- compiler */
 const inst = (g, wire, bg = false) => ({ g, wire, bg, m: null, c: null, mo: [], neg: null, M: ident() });
 const transformed = (it, T) => ({ ...it, M: mul(T, it.M) });
+const solidItem = it => !it.bg && !it.curve; // --- geometry additions: curve items have no extent of their own
 const pushAll = (dst, src) => { for (const x of src) dst.push(x); return dst; }; // spread-push overflows the stack at 100k+
 
 // half-extents of an alternative's content around its local origin
 function altExtent(items) {
   const e = { x: 0.5, y: 0.5, z: 0.5 };
-  for (const it of items) if (!it.bg) {
+  for (const it of items) if (solidItem(it)) {
     const h = 0.5 * maxScale(it.M);
     e.x = Math.max(e.x, Math.abs(it.M[12]) + h); e.y = Math.max(e.y, Math.abs(it.M[13]) + h); e.z = Math.max(e.z, Math.abs(it.M[14]) + h);
   }
@@ -255,7 +262,7 @@ export function compile(srcOrAst, opts = {}) {
   const src = typeof srcOrAst === 'string' ? srcOrAst : (opts.source ?? '');
   const ast = typeof srcOrAst === 'string' ? parse(srcOrAst) : srcOrAst;
   const rng = mulberry32(opts.seed ?? hashString(src));
-  const ctx = { src, rng, groups: [], anchors: { start: false, end: false }, warnings: [], depth: 0, literal: null };
+  const ctx = { src, rng, groups: [], anchors: { start: false, end: false }, warnings: [], depth: 0, literal: null, matched: [], groupTotal: ast.groupCount };
   const fail = (msg, pos, kind = 'RegThreeError') => { throw new RegThreeError(msg, src, pos, kind); };
 
   function compileAlts(node, scope) {
@@ -264,19 +271,21 @@ export function compile(srcOrAst, opts = {}) {
   }
 
   function compileSeq(seq, scope) {
+    // --- geometry additions: an empty match () is an invisible point — an anchor for curves
+    if (!seq.terms.length) return [{ ...inst('__pt', false), pt: true }];
     const parts = [];
     for (const term of seq.terms) {
       if (term.atom.type === 'space') { parts.push({ space: true }); continue; }
       parts.push({ items: compileTerm(term, scope) });
     }
-    const placeable = parts.filter(p => p.space || p.items.some(i => !i.bg));
+    const placeable = parts.filter(p => p.space || p.items.some(solidItem));
     if (placeable.length <= 1) return parts.reduce((acc, p) => pushAll(acc, p.items ?? []), []);
     // lay terms out left-to-right like characters in a string
     let cursor = 0, first = true, lo = Infinity, hi = -Infinity;
     const out = [];
     for (const p of parts) {
       if (p.space) { cursor += 1; continue; }
-      const solid = p.items.filter(i => !i.bg);
+      const solid = p.items.filter(solidItem);
       if (!solid.length) { pushAll(out, p.items); continue; }
       let mn = Infinity, mx = -Infinity;
       for (const it of solid) { const e = 0.5 * maxScale(it.M); mn = Math.min(mn, it.M[12] - e); mx = Math.max(mx, it.M[12] + e); }
@@ -316,6 +325,18 @@ export function compile(srcOrAst, opts = {}) {
         if (atom.capture) ctx.groups[atom.index] = alts;
         return alts;
       }
+      case 'cond': { // --- geometry additions: (?(1)yes|no) (?(R)yes|no) (?(DEFINE)…)
+        const c = atom.cond;
+        if (c.kind === 'define') { compileAlts(atom.yes, scope); return [[]]; }
+        let yes;
+        if (c.kind === 'recursion') yes = c.depth === null ? ctx.depth > 0 : ctx.depth === c.depth;
+        else {
+          if (c.index > ctx.groupTotal) fail(`Conditional refers to group ${c.index}, but the program only has ${ctx.groupTotal} capture group(s)`, atom.pos);
+          yes = !!ctx.matched[c.index];
+        }
+        const branch = yes ? atom.yes : atom.no;
+        return branch ? compileAlts(branch, scope) : [[]];
+      }
       case 'backref': {
         const g = ctx.groups[atom.index];
         if (!g) fail(`Backreference \\${atom.index} refers to a group that does not exist or has not closed yet (infinite recursion is not a scene)`, atom.pos);
@@ -337,6 +358,7 @@ export function compile(srcOrAst, opts = {}) {
 
     let n = 1;
     if (q) n = q.kind === '?' ? (rng() < 0.5 ? 1 : 0) : q.n;
+    if (atom.type === 'group' && atom.capture) ctx.matched[atom.index] = n > 0; // --- geometry additions: for (?(1)…)
     const maxAlt = Math.max(0, ...alts.map(a => a.length));
     if (n * maxAlt > MAX_INSTANCES)
       fail(`Catastrophic backtracking: this term would create ${(n * maxAlt).toLocaleString()} instances (limit ${MAX_INSTANCES.toLocaleString()}). Lower a quantifier.`, term.pos, 'CatastrophicBacktrackingError');
@@ -348,7 +370,7 @@ export function compile(srcOrAst, opts = {}) {
           const ex = alts.map(altExtent).reduce((a, b) => ({ x: Math.max(a.x, b.x), y: Math.max(a.y, b.y), z: Math.max(a.z, b.z) }));
           const planar = Math.max(1.6, 2 * Math.max(ex.x, ex.z) + 0.6);
           const solid = Math.max(1.6, 2 * Math.max(ex.x, ex.y, ex.z) + 0.6);
-          const cell = ['cube', 'sphere', 'dome', 'scatter', 'galaxy', 'sierpinski', 'snake', 'lissajous', 'knot', 'tree'].includes(layout) ? solid : planar;
+          const cell = ['cube', 'sphere', 'dome', 'scatter', 'galaxy', 'sierpinski', 'snake', 'lissajous', 'knot', 'tree'].includes(layout.split('_')[0]) || isSolidExtraLayout(layout) ? solid : planar;
           return LAYOUT_FNS[layout](n, q.spread, cell, rng, ex);
         })()
         : [ident()];
@@ -372,6 +394,11 @@ export function compile(srcOrAst, opts = {}) {
       }
     }
 
+    // --- geometry additions: (?>…) / (?|…) connect everything this term produced with a tube / fat line
+    if (atom.type === 'group' && atom.connect) {
+      const curve = makeCurve(out, atom.connect);
+      if (curve) { const it = { ...inst('__curve', false), curve }; paintCurve(it, cls); out.push(it); }
+    }
     const speedMul = q?.lazy ? 0.25 : q?.possessive ? 4 : 1;
     for (const look of term.looks) {
       const names = new Set(look.motions.map(m => m.name));
@@ -400,7 +427,7 @@ export function compile(srcOrAst, opts = {}) {
 function finalize(all, flags, ctx, ast) {
   // bounds of the solid scene
   let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
-  for (const it of all) if (!it.bg) {
+  for (const it of all) if (solidItem(it)) {
     const e = 0.5 * maxScale(it.M);
     for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], it.M[12 + a] - e); mx[a] = Math.max(mx[a], it.M[12 + a] + e); }
   }
@@ -417,6 +444,9 @@ function finalize(all, flags, ctx, ast) {
     if (it.c === null) it.c = [1, 1, 1];
   }
 
+  // --- geometry additions: pull out curves and invisible points before merging
+  const curveItems = all.filter(it => it.curve);
+  all = all.filter(it => !it.curve && !it.pt);
   // merge into draws
   const map = new Map();
   for (const it of all) {
@@ -446,6 +476,7 @@ function finalize(all, flags, ctx, ast) {
     draws.push({ key: d.key, geom: d.geom, detail, mat: d.mat, motions: d.motions, bg: d.bg, count, triangles: tris, matrices, colors });
   }
 
+  for (const d of curveDraws(curveItems, hexToRgb('#e0e1dd'))) { draws.push(d); instances += d.count; triTotal += d.triangles; } // --- geometry additions
   // lint — feedback an AI can act on
   const W = ctx.warnings;
   for (const d of draws) {
