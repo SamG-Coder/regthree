@@ -37,6 +37,14 @@ FLAGS  g ground i orbit-controls m mist s stars y auto-camera d hud u bloom x ex
        v vaporwave k kaleidoscope p pixel t trip c crt o outline h hyper-speed
 RULES  Always add i and y unless told otherwise. Keep instances <= 300000. Prefer one big quantifier
        over many small terms. Classes go AFTER the atom. Lookaheads go AFTER the quantifier.
+LIGHTS \p{Point} \p{Spot} \p{Area} \p{Sun} \p{Hemi} \p{Ambient} \p{Probe} \p{Candle} \p{Disco} \p{Lightning}
+       zero-width; place with layouts or [@x,y,z]; [red 2] = color + intensity; [*] beam; \P{…} = anti-light.
+       Max 8 real lights, 4 shadow casters. Shadows turn on by themselves when a light can cast.
+STAGE  \p{Shadow=Soft|PCF|VSM|Basic} \P{Shadow}  \p{Camera=Ortho|Iso|Top|Fisheye|Panorama|Planet|Dolly|Rail|Drone}
+       \p{Fov=30} \p{Zoom=2} \p{Controls=Map|Fly|FirstPerson|PointerLock|Trackball} \p{View=Split|Quad}
+       \p{Env=Room|Studio|Sunset|Night|Neon|Forest} \p{Sky=Clear|Hazy|Mars|Alien} \p{Time=17.5|Cycle}
+       \p{Fog=Linear|Exp2|Soup}[color] \p{Mirror} \p{Water} \p{Reflect} \p{Tone=AgX} \p{Exposure=1.2}
+       (?-c:…) no cast  (?-r:…) no receive  (?t:…) camera target.  Flags: a cinema  e env backdrop  f fly  l lights out
 ```
 
 ---
@@ -401,6 +409,14 @@ Before emitting, verify each line. If any fails, fix and re-check.
 | Sky shader / HDRI                                      | `^`, `$`, `^…$`                          |
 | `Raycaster` + mouse uniforms + vertex displacement     | `(?=flee)` / `(?=chase)` / `(?=boom)`    |
 | recursion in JS building a fractal                     | `(?R)`                                   |
+| `new SpotLight()` + target + `castShadow` + depth mats | `\p{Spot}` (shadows switch on by themselves) |
+| `RectAreaLight` + `RectAreaLightUniformsLib.init()`    | `\p{Area}`                               |
+| `OrthographicCamera` / isometric angles                | `\p{Camera=Ortho}` / `\p{Camera=Iso}`    |
+| `Sky.js` + sun position maths                          | `\p{Time=17.5}` (or `\p{Time=Cycle}`)    |
+| `Reflector` / `Water.js` / `CubeCamera`                | `\p{Mirror}` / `\p{Water}` / `\p{Reflect}` |
+| `PMREMGenerator.fromScene(new RoomEnvironment())`      | `\p{Env=Room}` (+ flag `e` to see it)     |
+| `FlyControls` / `PointerLockControls` / `MapControls`  | flag `f` / `\p{Controls=PointerLock}` / `\p{Controls=Map}` |
+| `setScissor` four times for an editor quad view        | `\p{View=Quad}`                           |
 
 ## 10. What RegThree cannot do (say so honestly)
 
@@ -408,8 +424,9 @@ Before emitting, verify each line. If any fails, fix and re-check.
 - Loading models, textures or fonts. (Emoji come from the system font.)
 - Stacking parts of one object vertically without `@` offsets or layers.
 - Negative motion speeds, per-instance motion parameters, keyframes.
-- Shadows. (Real shadows would need custom depth materials per motion variant. It's on the roadmap, next to
-  "lookbehind".)
+- ~~Shadows.~~ Shadows shipped: custom depth materials per motion variant, exactly as the roadmap threatened
+  (`\p{Spot}`, §14 of SPEC.md, `docs/LIGHTS_AND_CAMERAS.md`). Lookbehind remains on the roadmap, forever.
+- More than 8 real lights or 4 shadow casters (extra lights become glowing particles).
 
 When a request needs these, write the closest RegThree program and add one sentence noting what was approximated.
 If the request is fundamentally a game ("make Tetris"), say RegThree renders scenes, not games, and offer a scene.

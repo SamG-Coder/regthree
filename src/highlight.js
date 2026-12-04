@@ -9,11 +9,13 @@ export function highlight(src) {
     [/\\Q[\s\S]*?(?:\\E|$)/y, 't-txt'],
     [/\\u\{[0-9a-fA-F]*\}?/y, 't-esc'],
     [/\\[1-9][0-9]*/y, 't-grp'],
+    [/\\[pP]\{[^}]*\}?/y, 't-esc'], // lights/cameras: \p{Spot} \p{Camera=Iso}
     [/\\./y, 't-esc'],
     [/\[[^\]]*\]?/y, 't-cls'],
     [/\{\d*(?:,[\d.]*)?\}?[?+]?|[*+?][?+]?/y, 't-q'],
     [/\(\?[=!][^)]*\)?/y, 't-look'],
     [/\(\?R\)|\(\?0\)/y, 't-rec'],
+    [/\(\?\^?[a-z]*(?:-[a-z]*)?[:)]/y, 't-grp'], // lights/cameras: (?-c:…) (?t)
     [/\(\?<[A-Za-z_]*>?|\(\?:|\(|\)/y, 't-grp'],
     [/\|/y, 't-alt'],
     [/[\^$]/y, 't-anc'],

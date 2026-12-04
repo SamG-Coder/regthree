@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { parse, SHAPES, LAYOUTS, LOCAL_MOTIONS, WORLD_MOTIONS, MACRO_MOTIONS, SHADERS, NAMED_COLORS } from '../src/parse.js';
+import { LIGHTS, STAGE, MODIFIERS } from '../src/parse.js'; // lights/cameras
 import { compile, explain } from '../src/compile.js';
 import { EXAMPLES } from '../src/examples.js';
 import { roll } from '../src/roll.js';
@@ -54,7 +55,11 @@ try {
       const v = [...Object.keys(SHAPES).flatMap(k => ['\\' + k, '\\' + k.toUpperCase()]), '\\w', '\\n', '\\.', '\\u{', '\\Q', '\\E', '.', '^', '$',
         '(', ')', '(?:', '(?R)', '(?#', '|', '*', '+', '?', '{', '}', '[', ']', '[^', '-', '*', '!', '%', '~', '=', '@',
         ...LAYOUTS.map(l => `(?<${l}>`), '(?=', '(?!', ...[...LOCAL_MOTIONS, ...WORLD_MOTIONS, ...Object.keys(MACRO_MOTIONS)],
-        ...SHADERS.map(s => '&' + s), ...Object.keys(NAMED_COLORS), 'gimsyduxvkptcoh'];
+        ...SHADERS.map(s => '&' + s), ...Object.keys(NAMED_COLORS), 'gimsyduxvkptcoh',
+        // lights/cameras: \p{…} \P{…} (?c-r-t:…) and flags a e f l
+        ...Object.keys(LIGHTS).flatMap(k => [`\\p{${k}}`, `\\P{${k}}`]),
+        ...Object.entries(STAGE).flatMap(([k, v]) => [`\\p{${k}}`, ...(v.values ?? []).map(x => `\\p{${k}=${x}}`), ...(v.negate ? [`\\P{${k}}`] : [])]),
+        ...Object.keys(MODIFIERS).flatMap(m => [`(?${m}:`, `(?-${m}:`, `(?${m})`, `(?-${m})`]), '(?^:', 'aefl'];
       console.log(v.join('\n'));
       break;
     }

@@ -361,3 +361,113 @@ Errors include: invalid escape, literal letters ("RegThree matches geometry, not
 nothing to repeat, nothing to paint, unknown layout/motion/shader/color (with suggestions), unterminated
 group/class/pattern, unmatched `)`, invalid/duplicate flag, lookbehind, bad backreference, mixed palette+gradient,
 and `CatastrophicBacktrackingError` for budget overruns.
+
+---
+
+## 14. Lights, cameras, environment (`\p{…}`, `\P{…}`, `(?c-r-t:…)`, flags `a e f l`)
+
+> A regex engine uses `\p{…}` to ask "what *kind* of character is this?". RegThree uses it to ask "what kind of
+> *light* is this?". Long-form guide with every knob: [`docs/LIGHTS_AND_CAMERAS.md`](LIGHTS_AND_CAMERAS.md).
+
+### 14.1 Grammar additions
+
+```ebnf
+atom        = … | property ;
+property    = ( "\p{" | "\P{" ) name [ ( "=" | ":" ) value ] "}" ;   (* bare \p / \P are still planes *)
+group       = … | "(?" modifiers ":" alternation ")" ;
+atom        = … | "(?" modifiers ")" ;                                (* applies to the rest of the enclosing group *)
+modifiers   = [ "^" ] { "c" | "r" | "t" | "x" } [ "-" { "c" | "r" | "t" | "x" } ] ;
+flag        = … | "a" | "e" | "f" | "l" ;
+```
+
+Names and values use Unicode **loose matching** (UAX #44): case, spaces, `_` and `-` are ignored, so
+`\p{Rect_Area}`, `\p{rectarea}` and `\p{RECT-AREA}` are the same light. `\p{Name:Value}` is accepted like Perl.
+
+### 14.2 Light atoms
+
+Lights are **zero-width** atoms (like `\w`): they take no room in a sequence, sit at the scene origin unless a
+layout or `@x,y,z` places them, and are never instances. A class colors a light, its **scale is the intensity
+multiplier**, `*` adds a visible beam (spots) and `~` adds the three.js light helper. Lookaheads move lights: world
+motions are evaluated on the CPU with the same formulas as the GPU ones (there are at most 8 lights);
+`spin`/`tumble`/`wobble` sweep a spotlight's aim, `pulse`/`blink` modulate intensity.
+
+| Escape | three.js | Notes |
+|--------|----------|-------|
+| `\p{Point}` (`Bulb`, `Lamp`) | `PointLight` | glowing bulb; shadows cost 6 renders each |
+| `\p{Spot}` | `SpotLight` | aims at the scene centre; `[*]` = volumetric beam |
+| `\p{Area}` (`RectArea`, `Panel`, `Softbox`) | `RectAreaLight` | soft panel facing the scene; never casts shadows |
+| `\p{Hemi}` (`Hemisphere`) | `HemisphereLight` | class color = sky color |
+| `\p{Sun}` (`Directional`) | `DirectionalLight` | direction = from its position towards the scene; fitted shadow camera |
+| `\p{Ambient}` | `AmbientLight` | flat fill |
+| `\p{Probe}` (`LightProbe`) | `LightProbe` | spherical harmonics baked from the scene at build time |
+| `\p{Candle}` | `PointLight` | warm, flickers |
+| `\p{Disco}` | `SpotLight` | hue-cycling, always sweeping, always beamed |
+| `\p{Lightning}` | `DirectionalLight` | dark, then random double-flash strikes |
+| `\P{…}` | any of the above | **anti-light**: negative intensity. It removes light. |
+
+**Budget:** at most **8** real lights. Further positional lights become glowing `\.` particles (they light nothing)
+and the compiler warns. At most **4** lights cast shadows. When you place lights of your own, the rig's sun and sky
+light are dimmed so your lights read.
+
+### 14.3 Shadows
+
+Shadows switch on automatically as soon as a light that can cast (`Point Spot Sun Candle Disco Lightning`) is
+placed. Instances keep their **GPU motions in the shadow pass** (motion-injected `customDepthMaterial` /
+`customDistanceMaterial`), so a dancing teapot casts a dancing shadow. Without `g`, an invisible shadow catcher is
+put under the scene. Sprites, additive shaders, glass and backdrops never cast.
+
+| Setting | Effect |
+|---------|--------|
+| `\p{Shadow}` / `\p{Shadow=Soft}` | PCF soft shadows; also makes the rig sun cast |
+| `\p{Shadow=PCF}` `\p{Shadow=VSM}` `\p{Shadow=Basic}` | other `shadowMap.type`s |
+| `\P{Shadow}` | no shadows at all |
+| `(?-c:…)` / `(?-r:…)` | the group does not cast / does not receive (one extra draw key) |
+
+### 14.4 Stage settings (`\p{Key=Value}`)
+
+Zero-width, cannot be quantified or animated, last one wins. A class on a setting colors it (`\p{Fog=Linear}[pink]`).
+
+| Setting | Values | Effect |
+|---------|--------|--------|
+| `\p{Camera=…}` | `perspective ortho iso top front side` | projection; the ortho family is `OrthographicCamera` |
+|  | `fisheye panorama planet` | cube camera + reprojection: 200° fisheye, 360° equirect, tiny planet |
+|  | `dolly rail drone` | animated: dolly zoom (Vertigo), Catmull-Rom roller coaster, drone flyover |
+| `\p{Fov=n}` | 1…179 | vertical FOV (fisheye: lens angle) |
+| `\p{Zoom=n}` | 0.05…20 | closer (>1) or further (<1) |
+| `\p{Controls=…}` | `orbit map trackball fly firstperson pointerlock` | three/addons controls (pointerlock: click, WASD, space/shift) |
+| `\p{View=…}` | `single split quad` | several viewports (perspective + top/front/side) |
+| `\p{Env=…}` / `\P{Env}` | `room studio sunset night neon forest void` | PMREM environment (reflections + ambient) |
+| `\p{Blur=n}` | 0…1 | show the environment as a blurred background |
+| `\p{Sky=…}` / `\P{Sky}` | `clear hazy mars alien` | physical `Sky.js` sky (and its PMREM as the environment) |
+| `\p{Time=…}` | 0…24, `dawn noon dusk midnight cycle` | time of day: sun direction/color/intensity, moon at night; `cycle` = 24h per minute |
+| `\p{Fog=…}` / `\P{Fog}` | `linear exp2 soup` | `Fog` / `FogExp2`, sized to the scene; class = color, scale = thinner |
+| `\p{Exposure=n}` | 0…20 | `toneMappingExposure` |
+| `\p{Tone=…}` | `aces agx neutral cineon reinhard linear none` | tone mapping |
+| `\p{Mirror}` | — | `Reflector` mirror floor |
+| `\p{Water}` | — | `Water.js` ocean floor with reflections (procedural normals) |
+| `\p{Reflect}` | — | `CubeCamera` at the scene center; metals reflect the real scene (every 4th frame) |
+
+### 14.5 Inline modifiers
+
+| Modifier | Default | Meaning |
+|----------|---------|---------|
+| `c` | on | instances cast shadows |
+| `r` | on | instances receive shadows |
+| `t` | off | **camera target**: the camera frames only these instances (and dolly/fisheye centre on them) |
+| `x` | flag | PCRE extended mode, scoped |
+| `^` | | reset to defaults (PCRE2 `(?^)`) |
+
+`(?-c:…)` scopes to the group; `(?-c)` applies to the rest of the enclosing group, exactly like PCRE. Inner wins.
+
+### 14.6 Flags
+
+| Flag | Name | Effect |
+|------|------|--------|
+| `a` | anamorphic | 2.39:1 letterbox, 32° lens, slow cinematic push-in |
+| `e` | environment | the environment map becomes the (blurred) background |
+| `f` | fly | `FlyControls` (WASD + drag to look), same as `\p{Controls=Fly}` |
+| `l` | lights out | rig lights and environment off: only your `\p{…}` lights and glowing things remain |
+
+```
+/(?<ring>\p{Disco}[@0,9,0]{4,3})(?<grid>\m[silver! 1.2]{16})(?=dance:0.5)/gly
+```
