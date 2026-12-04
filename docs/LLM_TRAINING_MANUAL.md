@@ -37,6 +37,12 @@ FLAGS  g ground i orbit-controls m mist s stars y auto-camera d hud u bloom x ex
        v vaporwave k kaleidoscope p pixel t trip c crt o outline h hyper-speed
 RULES  Always add i and y unless told otherwise. Keep instances <= 300000. Prefer one big quantifier
        over many small terms. Classes go AFTER the atom. Lookaheads go AFTER the quantifier.
+NAMED  \N{d4|d6|d8|d10|d12|d20|gem|crystal|rock|roundbox|klein|mobius|shell|torusknot|hexagon|moon|bolt|house}
+       \N{lathe:vase|pawn|pin|bowl|goblet|bell|mushroom|bottle} \N{tube:spring|granny|heart} \N{edges:dodeca}
+CURVE  (?>…) tube through the group's copies, (?|…) fat line. () = invisible point: (?<lorenz>(?>(){1500}))
+MORE LAYOUTS hexgrid poisson voronoi torus mobius mandelbrot julia plant fern menger maze city gears solar atom
+       dna dragon hilbert lorenz koch stairs cylinder ripple arch fountain burst. Mods: (?<scatter_sym6_jitter>…)
+       _jitter _wild _grow _shrink _mirror _symN _flat _upright.   IF (?(1)yes|no) (?(R)…) (?(DEFINE)…)
 ```
 
 ---

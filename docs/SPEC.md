@@ -361,3 +361,70 @@ Errors include: invalid escape, literal letters ("RegThree matches geometry, not
 nothing to repeat, nothing to paint, unknown layout/motion/shader/color (with suggestions), unterminated
 group/class/pattern, unmatched `)`, invalid/duplicate flag, lookbehind, bad backreference, mixed palette+gradient,
 and `CatastrophicBacktrackingError` for budget overruns.
+
+---
+
+## 14. Geometry, curves and layouts (expansion)
+
+Companion guide with cost tables and prompt-word mappings: `docs/GEOMETRY_AND_LAYOUTS.md`.
+
+### 14.1 Grammar additions
+
+```ebnf
+atom        += named_geom | cond ;
+named_geom   = "\N{" name [ ":" variant ] "}" ;                 (* bare \N (no brace) is still wire terrain *)
+group       += "(?>" alternation ")"                             (* atomic group: tube through its copies *)
+             | "(?|" alternation ")" ;                           (* branch-reset group: fat line through its copies *)
+cond         = "(?(" ( digits | "R" [ digits ] | "DEFINE" ) ")" sequence [ "|" sequence ] ")" ;
+layout_name  = layout { "_" modifier } ;                         (* modifier = jitter|wild|grow|shrink|mirror|symN|flat|upright *)
+```
+
+### 14.2 Named geometries `\N{…}`
+
+| Name | Shape |
+|------|-------|
+| `tetra` `d4` `d6` `d8` `d10` `d12` `d20` `geodesic` | polyhedra; `d6` is a rounded box, `d10` a pentagonal trapezohedron (`PolyhedronGeometry`) |
+| `circle` `annulus` | flat, facing up (`CircleGeometry`, `RingGeometry`) |
+| `roundbox` `rock` `crystal` `gem` | `RoundedBoxGeometry`, `ConvexGeometry` ×2, faceted lathe |
+| `klein` `mobius` `shell` `dini` `enneper` `catenoid` `helicoid` | `ParametricGeometry` surfaces (open ones are two-sided) |
+| `torusknot` | (3,7) torus knot |
+| `arrow` `moon` `bolt` `drop` `house` `hexagon` | extruded shapes / prism |
+| `lathe:vase` `lathe:pawn` `lathe:pin` `lathe:bowl` `lathe:goblet` `lathe:bell` `lathe:mushroom` `lathe:bottle` | `LatheGeometry`; `\N{lathe}` = vase |
+| `tube:trefoil` `tube:granny` `tube:heart` `tube:viviani` `tube:spring` `tube:cinquefoil` `tube:figure8` `tube:decorated` | `TubeGeometry` along `CurveExtras`; `\N{tube}` = trefoil |
+| `edges:box` `edges:tetra` `edges:octa` `edges:dodeca` `edges:ico` | `EdgesGeometry` rebuilt as struts; `\N{edges}` = box |
+
+Names are case-insensitive. Unknown names are an error with a suggestion. Named geometries are not part of `.`.
+
+### 14.3 Curves through copies
+
+`(?>…)` and `(?|…)` are non-capturing groups (like `(?:…)`) that additionally connect **every instance the term
+produced** (in layout order, including the group's own quantifier copies) with a centripetal Catmull-Rom curve:
+a lit tube for `(?>…)`, a 3 px (5 px with `*`) screen-space line for `(?|…)`. The curve is closed when the last
+point lies within 1.6 median steps of the first. The class of the connecting term paints the curve (a gradient
+class is interpolated along it); outer classes paint uncolored curves. Curves follow outer layouts, sequences
+and motions (tubes move rigidly; lines ignore motions). All curves with the same kind, material and motions are
+merged into **one** draw.
+
+The empty match `()` (an empty group or empty alternative) produces an invisible point: it takes part in layout,
+spacing, bounds and curves, and renders nothing.
+
+### 14.4 Conditionals
+
+`(?(n)yes|no)` compiles `yes` if capture group n has closed and its quantifier produced at least one copy, else
+`no` (or nothing). `(?(R)…)` tests "inside `(?R)`", `(?(Rn)…)` tests recursion depth n. `(?(DEFINE)…)` compiles its
+body for its capture groups and renders nothing. More than two branches, a group number beyond the program's
+capture count, and named conditions are errors.
+
+### 14.5 Extra layouts and modifiers
+
+`hexgrid` `poisson` `voronoi` `torus` `mobius` `mandelbrot` `julia` `plant` `fern` `menger` `maze` `city` `gears`
+`solar` `atom` `dna` `dragon` `hilbert` `lorenz` `koch` `stairs` `cylinder` `ripple` `arch` `fountain` `burst`.
+Layouts may return fewer than n placements (fractal levels, mazes); see the magic counts in the companion guide.
+
+A layout name may carry `_modifier` suffixes, applied left to right: `_jitter` `_wild` `_grow` `_shrink` `_mirror`
+`_sym2`…`_sym12` `_flat` `_upright`. `_mirror` and `_symN` first move the base layout to the +X side, then
+reflect the poses (P·M·P, P = diag(−1,1,1), so meshes are never inside-out) or rotate them around Y.
+
+```
+/(?<hilbert>(?>\s[gold! 0.5]{512})[silver!])(?=orbit:0.15)/iy
+```

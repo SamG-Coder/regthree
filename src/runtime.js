@@ -10,6 +10,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { compile } from './compile.js';
 import { COMMON, motionGLSL, presetShaders, spriteShaders, SKY, POST } from './glsl.js';
+import { EXTRA_GEOMS, buildCurveObject } from './runtime/geometry.js'; // --- geometry additions
 
 const RIGS = {
   studio: { bg: '#0b0d12', sky: '#bcd0ff', ground: '#25252e', sun: '#ffffff', sunI: 2.2, dir: [5, 10, 7], env: 0.5, fog: '#0b0d12' },
@@ -66,6 +67,8 @@ const GEOMS = {
   dot: () => new THREE.PlaneGeometry(1, 1),
   emoji: () => new THREE.PlaneGeometry(1, 1),
 };
+
+Object.assign(GEOMS, EXTRA_GEOMS); // --- geometry additions: \N{…} named geometries
 
 function emojiTexture(hex) {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -251,6 +254,7 @@ export class RegThree {
     // the scene itself: one InstancedMesh per draw
     const col = new THREE.Color();
     for (const d of plan.draws) {
+      if (d.curves) { scene.add(buildCurveObject(d, this)); continue; } // --- geometry additions: (?>…) tubes, (?|…) lines
       const mesh = new THREE.InstancedMesh(this.geometry(d.geom, d.detail), this.material(d), d.count);
       mesh.instanceMatrix.array.set(d.matrices);
       mesh.instanceMatrix.needsUpdate = true;

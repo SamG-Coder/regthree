@@ -1,0 +1,112 @@
+// Golden examples for named geometries (\N{…}), curves through copies ((?>…) tubes, (?|…) lines),
+// conditionals and the extra layouts. Spread into EXAMPLES by src/examples.js; tested by npm test.
+export const GEOMETRY_EXAMPLES = [
+  {
+    name: 'pearl-necklace',
+    title: 'Pearl necklace (atomic group = string)',
+    intent: '(?>…) threads a tube through every copy it produced: 48 metal pearls on a gold string, orbiting at dusk.',
+    src: String.raw`/(?<ring>(?>\s[ivory! 0.7]{48,0.8})[gold!])(?=orbit:0.2)$/iy`,
+  },
+  {
+    name: 'constellations',
+    title: 'Constellations (branch reset = fat line)',
+    intent: '(?|…) draws a fat screen-space line through the copies. Six random-walk star patterns on the night sky.',
+    src: String.raw`/^(?<scatter>(?:(?<snake>(?|\.[white 3]{7})[sky*])){6,1.4})$/iy`,
+  },
+  {
+    name: 'lorenz-butterfly',
+    title: 'Lorenz butterfly',
+    intent: 'An invisible empty match () has a position: 1500 of them on the Lorenz attractor, joined by a glowing gradient tube.',
+    src: String.raw`/(?<lorenz>(?>(){1500})[cyan-violet-hotpink*])(?=orbit:0.1)/iyu`,
+  },
+  {
+    name: 'pottery-shop',
+    title: 'Pottery shop (lathe geometries)',
+    intent: 'A hexagonal shelf of vases, bowls, goblets and bottles: \N{lathe:…} spins a profile around Y.',
+    src: String.raw`/^(?<hexgrid>(\N{lathe:vase}|\N{lathe:bowl}|\N{lathe:goblet}|\N{lathe:bottle})[rust sand peach teal 1.4]{37})(?=bob:0.3)/igy`,
+  },
+  {
+    name: 'math-museum',
+    title: 'Math museum (parametric surfaces)',
+    intent: 'Klein bottle, Möbius strip, seashell, Dini, Enneper, catenoid and helicoid in a ring, slowly spinning.',
+    src: String.raw`/^(?<ring>(\N{klein}|\N{mobius}|\N{shell}|\N{dini}|\N{enneper}|\N{catenoid}|\N{helicoid})[peach lavender sky mint coral 2]{14,1.2})(?=spin:0.3)/igy`,
+  },
+  {
+    name: 'dice-tower',
+    title: 'Critical hit (all the dice)',
+    intent: 'Every polyhedral die from d4 to d20 (the d10 is a real PolyhedronGeometry), wild-jittered and tumbling.',
+    src: String.raw`/(?<scatter_wild>(\N{d4}|\N{d6}|\N{d8}|\N{d10}|\N{d12}|\N{d20})[red white crimson ivory gold =]{150})(?=tumble:0.5)/iy`,
+  },
+  {
+    name: 'menger',
+    title: 'Menger sponge (8000 cubes)',
+    intent: 'Level-3 Menger sponge: magic count 8000, one draw call, with a plasma shader.',
+    src: String.raw`/(?<menger>\b[&plasma]{8000})(?=pulse:0.2)/iyu`,
+  },
+  {
+    name: 'downtown',
+    title: 'Downtown (city layout)',
+    intent: 'City blocks with power-law skyscraper heights (non-uniform scale) at dusk.',
+    src: String.raw`/(?<city>\b[gray-silver-sky 0.9]{900})$/igy`,
+  },
+  {
+    name: 'mandelbrot-julia',
+    title: 'Mandelbrot meets Julia',
+    intent: 'Two fractal point sets side by side: Mandelbrot interior and Julia boundary (inverse iteration), glowing.',
+    src: String.raw`/(?<mandelbrot>\.[violet-cyan 1.5]{20000}) (?<julia>\.[gold-hotpink 1.5]{20000})/iyu`,
+  },
+  {
+    name: 'hilbert-pipes',
+    title: 'Hilbert pipes',
+    intent: 'A 3D Hilbert curve of 512 joints connected by a chrome tube: the space-filling plumber.',
+    src: String.raw`/(?<hilbert>(?>\s[gold! 0.5]{512})[silver!])(?=orbit:0.15)/iy`,
+  },
+  {
+    name: 'snowflake',
+    title: 'Snowflake (layout modifiers)',
+    intent: '_sym6 = six-fold symmetry, _jitter = random tilt/scale: a crystalline snowflake of gems.',
+    src: String.raw`/^$(?<scatter_sym6_jitter>\N{crystal}[white-cyan-sky* 0.6]{240,0.5})(?=twist:0.3)/isy`,
+  },
+  {
+    name: 'garden',
+    title: 'Garden (plant + fern + mushrooms)',
+    intent: 'An L-system plant, a Barnsley fern of particles and a poisson-disc patch of mushrooms, daytime.',
+    src: String.raw`/^(?<plant>\c[olive-lime 0.35]{150}) (?<fern>\.[lime 1.2]{6000}) (?<poisson>\N{lathe:mushroom}[red ivory 0.8]{40})/igy`,
+  },
+  {
+    name: 'maze-runner',
+    title: 'Maze',
+    intent: 'A seeded perfect maze of hedge walls, with a glowing sphere at the entrance.',
+    src: String.raw`/^(?<maze>\b[green-shrek]{1000})\s[gold* 0.6 @0,1,0]/igy`,
+  },
+  {
+    name: 'conditional-bells',
+    title: 'Conditional bells',
+    intent: '(?(DEFINE)…) defines group 1 without rendering it; the ring is group 2 (named groups count too). (\\h)? is group 3, a coin flip made once at compile time; (?(3)yes|no) hangs a bell next to each heart if it landed, otherwise uses the defined torus knot.',
+    src: String.raw`/(?(DEFINE)(\N{torusknot}[gold!]))(?<ring>(\h[hotpink])?(?(3)\N{lathe:bell}[gold!]|\1)){12}(?=bob)/iy`,
+  },
+  {
+    name: 'dna-ladder',
+    title: 'DNA ladder',
+    intent: 'The dna layout alternates two strands; a (?>…) tube through the copies zig-zags between them = rungs.',
+    src: String.raw`/(?<dna>(?>\s[hotpink cyan 0.5]{80})[white 0.6])(?=orbit:0.3)/iy`,
+  },
+  {
+    name: 'solar-system',
+    title: 'Solar system',
+    intent: 'A big glowing sun, planets on widening orbits, and a fat line connecting them in order.',
+    src: String.raw`/^$(?<solar>(?|\s[gold* orange coral sky mint lavender]{9})[white])(?=orbit:0.15)/isy`,
+  },
+  {
+    name: 'gear-train',
+    title: 'Gear train',
+    intent: 'Alternating big and small gears that touch, metal, upright.',
+    src: String.raw`/(?<gears>\g[silver gray gold !]{10})/iy`,
+  },
+  {
+    name: 'knot-shop',
+    title: 'Knot shop (tubes along famous curves)',
+    intent: 'Every \N{tube:…} curve from three.js CurveExtras plus edge cages, in a gallery.',
+    src: String.raw`/(?<grid>(\N{tube:trefoil}|\N{tube:granny}|\N{tube:heart}|\N{tube:viviani}|\N{tube:spring}|\N{tube:cinquefoil}|\N{tube:figure8}|\N{tube:decorated}|\N{edges:dodeca}|\N{edges:ico})[hotpink-violet-cyan 1.5]{25})(?=spin:0.4)/iy`,
+  },
+];

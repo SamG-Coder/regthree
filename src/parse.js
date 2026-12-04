@@ -21,6 +21,12 @@ export const FLAGS = {
   d: 'debug-hud', u: 'ultra-bloom', x: 'extended', v: 'vaporwave', k: 'kaleidoscope',
   p: 'pixel', t: 'trip', c: 'crt', o: 'outline', h: 'hyper-speed',
 };
+// --- geometry additions --- (\N{…} geometries, extra layouts + _mods, (?>…) tubes, (?|…) lines, (?(…)…) conditionals)
+import { NAMED_GEOMETRIES, resolveNamedGeometry, EXTRA_LAYOUTS, LAYOUT_MODS, checkLayoutName, CURVE_KINDS } from './geometry-table.js';
+export { NAMED_GEOMETRIES, EXTRA_LAYOUTS, LAYOUT_MODS };
+for (const l of Object.keys(EXTRA_LAYOUTS)) if (!LAYOUTS.includes(l)) LAYOUTS.push(l);
+export const isLayoutName = name => !checkLayoutName(name, LAYOUTS);
+// --- end geometry additions ---
 export const QUANT_STAR = 512;
 export const QUANT_PLUS = 64;
 
@@ -220,6 +226,21 @@ class PatternParser {
         this.i += m[0].length;
         return { type: 'shape', shape: 'emoji:' + cp.toString(16), wire: false, pos };
       }
+      // --- geometry additions: \N{name} / \N{name:variant} (bare \N stays wire terrain)
+      if (e === 'N' && this.src[this.i + 1] === '{') {
+        const k = this.src.indexOf('}', this.i);
+        if (k < 0 || k >= this.end) throw this.err("Unterminated \\N{…}: missing '}'", pos);
+        const name = this.src.slice(this.i + 2, k);
+        const shape = resolveNamedGeometry(name);
+        if (!shape) {
+          const names = Object.keys(NAMED_GEOMETRIES);
+          const s = closest(name.trim().toLowerCase(), names);
+          throw this.err(`Unknown named geometry \\N{${name}}.${s ? ` Did you mean \\N{${s}}?` : ''} Named geometries: ${names.join(' ')}`, pos);
+        }
+        this.i = k + 1;
+        return { type: 'shape', shape, wire: false, pos };
+      }
+      // --- end geometry additions
       this.i++;
       const lower = e.toLowerCase();
       const wire = e !== lower;
@@ -245,13 +266,27 @@ class PatternParser {
           const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(this.src.slice(this.i, this.end));
           if (!m) throw this.err('Invalid group name');
           name = m[0];
-          if (!LAYOUTS.includes(name)) {
+          const bad = checkLayoutName(name, LAYOUTS); // --- geometry additions: layout_mod_mod
+          if (bad && bad.what === 'modifier') {
+            const s = closest(bad.bad, [...Object.keys(LAYOUT_MODS).filter(x => x !== 'sym'), 'sym6']);
+            throw this.err(`Unknown layout modifier '_${bad.bad}' in '${name}'.${s ? ` Did you mean '_${s}'?` : ''} Modifiers: ${Object.keys(LAYOUT_MODS).map(x => '_' + x + (x === 'sym' ? 'N' : '')).join(' ')}`);
+          }
+          if (bad) {
             const s = closest(name, LAYOUTS);
             throw this.err(`Unknown layout '${name}'.${s ? ` Did you mean '${s}'?` : ''} Group names must be layouts: ${LAYOUTS.join(', ')}`);
           }
           this.i += name.length;
           if (this.peek() !== '>') throw this.err("Expected '>' after group name");
           this.i++;
+        } else if (this.peek(1) === '>' || this.peek(1) === '|') { // --- geometry additions: (?>…) tube, (?|…) line
+          const connect = CURVE_KINDS[this.peek(1)];
+          this.i += 2;
+          const body = this.parseAlt();
+          if (this.peek() !== ')') throw this.err("Unterminated group: missing ')'", pos);
+          this.i++;
+          return { type: 'group', capture: false, index: null, layout: null, connect, body, pos };
+        } else if (this.peek(1) === '(') { // --- geometry additions: (?(1)yes|no) (?(R)yes|no) (?(DEFINE)…)
+          return this.parseConditional(pos);
         } else throw this.err(`Invalid group modifier '(?${this.peek(1) ?? ''}'`);
       }
       const index = capture ? this.nextGroup() : null;
@@ -270,6 +305,27 @@ class PatternParser {
     }
     throw this.err(`Unexpected '${c}'`);
   }
+
+  // --- geometry additions: conditionals, PCRE style
+  parseConditional(pos) {
+    this.i += 2; // "?(" (the "(" is already consumed)
+    const m = /^(?:(\d+)|(R)(\d*)|(DEFINE)|<([A-Za-z_]\w*)>|'([A-Za-z_]\w*)'|([A-Za-z_]\w*))\)/.exec(this.src.slice(this.i, this.end));
+    if (!m) throw this.err('Invalid condition. Use (?(1)yes|no), (?(R)yes|no) or (?(DEFINE)…)');
+    if (m[5] || m[6] || m[7]) throw this.err('Named conditions are not supported (group names are layouts here). Use a group number: (?(1)yes|no)');
+    let cond;
+    if (m[1]) { cond = { kind: 'group', index: +m[1] }; if (cond.index === 0) throw this.err('Group 0 is the whole pattern; did you mean (?(R)…)?'); }
+    else if (m[2]) cond = { kind: 'recursion', depth: m[3] ? +m[3] : null };
+    else cond = { kind: 'define' };
+    this.i += m[0].length;
+    const body = this.parseAlt();
+    if (this.peek() !== ')') throw this.err("Unterminated conditional: missing ')'", pos);
+    this.i++;
+    const branches = body.type === 'alt' ? body.options : [body];
+    if (branches.length > 2) throw this.err('Conditional group contains more than two branches', pos);
+    if (cond.kind === 'define' && branches.length > 1) throw this.err('(?(DEFINE)…) must not contain a branch (|)', pos);
+    return { type: 'cond', cond, yes: branches[0], no: branches[1] ?? null, pos };
+  }
+  // --- end geometry additions
 
   parseQuant() {
     const pos = this.i;
