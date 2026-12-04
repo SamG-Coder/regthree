@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RegThree — /regex(?=but it renders)/</title>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<style>
+  :root { --bg:#0a0b10; --panel:#11131b; --line:#22263a; --fg:#d7dbe8; --dim:#7d849c;
+    --esc:#ff79c6; --cls:#50fa7b; --quant:#ffb86c; --grp:#8be9fd; --look:#bd93f9; --anchor:#f1fa8c; --slash:#ff5555; --txt:#f1fa8c; --cmt:#5c6380; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; }
+  .app { display: grid; grid-template-columns: minmax(360px, 42%) 1fr; grid-template-rows: auto 1fr; height: 100%; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  .logo { font: 700 18px ui-monospace, Menlo, Consolas, monospace; letter-spacing: -0.5px; white-space: nowrap; }
+  .logo .s { color: var(--slash); } .logo .g { color: var(--grp); } .logo .l { color: var(--look); } .logo .f { color: var(--quant); }
+  .tag { color: var(--dim); font-size: 12px; }
+  header .sp { flex: 1; }
+  select, button { background: #1a1d2b; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font: inherit; font-size: 13px; cursor: pointer; }
+  button:hover, select:hover { border-color: #3a4060; }
+  .left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .editor { position: relative; flex: 0 0 auto; height: 38%; min-height: 140px; border-bottom: 1px solid var(--line); }
+  .editor pre, .editor textarea { position: absolute; inset: 0; margin: 0; padding: 14px; font: 15px/1.55 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+    white-space: pre-wrap; word-break: break-all; overflow: auto; tab-size: 2; }
+  .editor pre { pointer-events: none; color: var(--fg); }
+  .editor textarea { background: transparent; color: transparent; caret-color: #fff; border: 0; outline: 0; resize: none; }
+  .editor textarea::selection { background: #3a4270; color: transparent; }
+  .t-esc { color: var(--esc); } .t-cls { color: var(--cls); } .t-q { color: var(--quant); font-weight: 600; } .t-grp { color: var(--grp); }
+  .t-look { color: var(--look); } .t-anc { color: var(--anchor); font-weight: 700; } .t-slash { color: var(--slash); font-weight: 700; }
+  .t-flag { color: var(--quant); font-style: italic; } .t-txt { color: var(--txt); text-decoration: underline dotted; } .t-cmt { color: var(--cmt); font-style: italic; }
+  .t-alt { color: var(--slash); } .t-rec { color: #ff5555; background: #ff555522; border-radius: 3px; }
+  .out { flex: 0 0 auto; max-height: 30%; overflow: auto; padding: 10px 14px; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; color: var(--dim); border-bottom: 1px solid var(--line); }
+  .out.err { color: #ff6e6e; white-space: pre-wrap; }
+  .intent { padding: 8px 14px; color: var(--dim); font-size: 13px; border-bottom: 1px solid var(--line); }
+  .intent b { color: var(--fg); }
+  .cheat { flex: 1; overflow: auto; padding: 10px 14px 30px; font-size: 12.5px; }
+  .cheat h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
+  .cheat table { border-collapse: collapse; width: 100%; }
+  .cheat td { padding: 2px 6px 2px 0; vertical-align: top; }
+  .cheat td:first-child { font-family: ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; color: var(--esc); width: 1%; padding-right: 14px; }
+  .cheat code { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--grp); cursor: pointer; }
+  .cheat code:hover { text-decoration: underline; }
+  .view { position: relative; min-width: 0; min-height: 0; }
+  .view .stats { position: absolute; right: 10px; bottom: 8px; font: 12px ui-monospace, monospace; color: var(--dim); pointer-events: none; text-shadow: 0 1px 2px #000; }
+  .view .hint { position: absolute; left: 10px; bottom: 8px; font-size: 12px; color: var(--dim); pointer-events: none; text-shadow: 0 1px 2px #000; }
+  .fatal { padding: 30px; color: #ff6e6e; font-family: ui-monospace, monospace; }
+  @media (max-width: 800px) { .app { grid-template-columns: 1fr; grid-template-rows: auto 50vh 1fr; } .view { grid-row: 2; } .left { grid-row: 3; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo"><span class="s">/</span><span class="g">Reg</span><span class="l">(?=</span>Three<span class="l">)</span><span class="s">/</span><span class="f">gimsy</span></div>
+    <div class="tag">regex, but it only matches three.js scenes</div>
+    <div class="sp"></div>
+    <select id="examples"></select>
+    <button id="random" title="Pick a random example">🎲 example</button>
+    <button id="roll" title="Generate a random valid program">🎰 roll</button>
+    <button id="share" title="Copy a link to this program">Copy link</button>
+  </header>
+  <div class="left">
+    <div class="editor"><pre id="hl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
+    <div class="intent" id="intent"></div>
+    <div class="out" id="out"></div>
+    <div class="cheat" id="cheat"></div>
+  </div>
+  <div class="view" id="view"><div class="hint">drag to orbit · hover to scare things with (?=flee) · click for (?=boom)</div><div class="stats" id="stats"></div></div>
+</div>
+<script type="module">
+import { EXAMPLES } from './src/examples.js';
+import { explain, compile } from './src/compile.js';
+import { SHAPES, BACKDROPS, LAYOUTS, LOCAL_MOTIONS, WORLD_MOTIONS, MACRO_MOTIONS, SHADERS, FLAGS } from './src/parse.js';
+import { highlight } from './src/highlight.js';
+import { roll } from './src/roll.js';
+
+const $ = id => document.getElementById(id);
+const src = $('src'), hl = $('hl'), out = $('out');
+let rt;
+try {
+  const { RegThree } = await import('./src/runtime.js');
+  rt = new RegThree($('view'), { onStats: s => $('stats').textContent = `${s.fps.toFixed(0)} fps · ${s.calls} draw calls · ${s.instances.toLocaleString()} instances` });
+} catch (e) {
+  $('view').innerHTML = `<div class="fatal">Could not start WebGL/three.js:\n${e.message}</div>`;
+}
+
+for (const ex of EXAMPLES) $('examples').add(new Option(ex.title, ex.name));
+function load(name) {
+  const ex = EXAMPLES.find(e => e.name === name) ?? EXAMPLES[0];
+  $('examples').value = ex.name;
+  src.value = ex.src.trim();
+  $('intent').innerHTML = `<b>Intent:</b> ${ex.intent}`;
+  update(true);
+}
+
+let timer;
+function update(now) {
+  hl.innerHTML = highlight(src.value) + '\n';
+  clearTimeout(timer);
+  timer = setTimeout(runIt, now ? 0 : 280);
+}
+function runIt() {
+  try {
+    const plan = rt ? rt.run(src.value) : compile(src.value);
+    out.className = 'out'; out.textContent = explain(plan);
+    history.replaceState(null, '', '#' + encodeURIComponent(src.value));
+  } catch (e) {
+    out.className = 'out err'; out.textContent = `${e.name}: ${e.message}`;
+  }
+}
+src.addEventListener('input', () => { $('intent').textContent = ''; update(); });
+src.addEventListener('scroll', () => { hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; });
+src.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); } });
+$('examples').addEventListener('change', e => load(e.target.value));
+$('random').addEventListener('click', () => load(EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)].name));
+$('roll').addEventListener('click', () => { src.value = roll(); $('intent').innerHTML = '<b>Intent:</b> chaos.'; update(true); });
+$('share').addEventListener('click', async () => { await navigator.clipboard?.writeText(location.href); $('share').textContent = 'Copied!'; setTimeout(() => $('share').textContent = 'Copy link', 1200); });
+
+// cheat sheet, generated from the parser's own tables so it can never drift
+const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`;
+const ins = s => `<code data-ins="${s.replace(/"/g, '&quot;')}">${s.replace(/</g, '&lt;')}</code>`;
+$('cheat').innerHTML = `
+<h3>Atoms (shapes)</h3><table>
+${Object.entries(SHAPES).map(([k, v]) => row('\\' + k, v)).join('')}
+${row('\\.', 'particle (glowing billboard)')}
+${row('\\u{1F438}', 'emoji billboard (any code point)')}
+${row('\\Qhi\\E', 'voxel text')}
+${Object.entries(BACKDROPS).map(([k, v]) => row('\\' + k, v + ' backdrop (zero-width)')).join('')}
+${row('.', 'any shape (random per instance)')}
+${row('\\B \\S ...', 'UPPERCASE = wireframe')}
+</table>
+<h3>Quantifiers = instancing</h3><table>
+${row('{n}', 'n copies (one draw call)')}${row('{n,s}', 'n copies, layout spread ×s')}
+${row('*', '512 copies')}${row('+', '64 copies')}${row('?', '50% chance of existing')}
+${row('{n}?', 'lazy: motions ×0.25 speed')}${row('{n}+', 'possessive: motions ×4 speed')}
+</table>
+<h3>Groups</h3><table>
+${row('(…)', 'group, capture #n')}${row('(?:…)', 'non-capturing (escapes a layout)')}
+${row('(?&lt;ring&gt;…)', 'named group = layout')}${row('a|b', 'pick one (per copy)')}
+${row('\\1', 'backreference: group 1 again')}${row('(?R)', 'recursion: whole pattern at 45% (fractal)')}
+${row('(?#…)', 'comment')}
+</table>
+<h3>Layouts</h3><p>${LAYOUTS.map(l => ins(`(?<${l}>\\s{60})`)).join(' ')}</p>
+<h3>Lookahead = motion</h3><table>
+${row('(?=spin:2,bob)', 'add motions (speed optional)')}${row('(?!spin)', 'block inherited motions')}
+</table>
+<p>local: ${LOCAL_MOTIONS.map(m => ins(`\\b{9}(?=${m})`)).join(' ')}</p>
+<p>world: ${WORLD_MOTIONS.map(m => ins(`\\s{64}(?=${m})`)).join(' ')}</p>
+<p>macros: ${Object.entries(MACRO_MOTIONS).map(([k, v]) => ins(`\\m{9}(?=${k})`) + ` <span class="tag">= ${v.join('+')}</span>`).join(' · ')}</p>
+<h3>Character class = material</h3><table>
+${row('[red] [#f0a]', 'solid color')}${row('[red-blue-lime]', 'gradient (OKLab)')}${row('[red blue lime]', 'palette (random)')}
+${row('[^red]', 'inverted color')}${row('*  !  %  ~  =', 'glow · metal · glass · wire · flat')}
+${row('[2.5]', 'scale')}${row('[@0,3,0]', 'offset')}
+</table>
+<p>shaders: ${SHADERS.map(s => ins(`\\k[&${s} 2]`)).join(' ')}</p>
+<h3>Anchors = lighting</h3><table>
+${row('^…', 'day sky')}${row('…$', 'dusk sky')}${row('^…$', 'night (full match = full moon)')}${row('(none)', 'studio')}
+</table>
+<h3>Flags</h3><table>${Object.entries(FLAGS).map(([k, v]) => row(k, v)).join('')}</table>
+<p class="tag">Click any <code>blue code</code> to append it. Full docs: <a href="docs/SPEC.md" style="color:var(--grp)">SPEC.md</a> · <a href="docs/LLM_TRAINING_MANUAL.md" style="color:var(--grp)">LLM manual</a></p>`;
+$('cheat').addEventListener('click', e => {
+  const s = e.target.dataset?.ins; if (!s) return;
+  const v = src.value.trim();
+  const m = /\/([a-z]*)\s*$/.exec(v);
+  src.value = m ? v.slice(0, m.index) + s + '/' + (m[1] || 'iy') : `/${s}/iy`;
+  update(true);
+});
+
+const hash = decodeURIComponent(location.hash.slice(1));
+if (hash) { src.value = hash; update(true); } else load('neon-ring');
+</script>
+</body>
+</html>

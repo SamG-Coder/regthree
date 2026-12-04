@@ -1,0 +1,13 @@
+{
+  "name": "regthree",
+  "version": "0.1.0",
+  "description": "Regex, but it only matches three.js scenes. A joke language for AIs that is unreasonably well documented.",
+  "type": "module",
+  "bin": { "r3": "bin/r3.mjs" },
+  "scripts": {
+    "test": "node test/run.mjs",
+    "serve": "node tools/serve.mjs",
+    "explain": "node bin/r3.mjs explain"
+  },
+  "license": "MIT"
+}
