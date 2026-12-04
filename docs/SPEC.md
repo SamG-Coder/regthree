@@ -361,3 +361,45 @@ Errors include: invalid escape, literal letters ("RegThree matches geometry, not
 nothing to repeat, nothing to paint, unknown layout/motion/shader/color (with suggestions), unterminated
 group/class/pattern, unmatched `)`, invalid/duplicate flag, lookbehind, bad backreference, mixed palette+gradient,
 and `CatastrophicBacktrackingError` for budget overruns.
+
+---
+
+## 14. Materials and textures: POSIX classes (`[[:…:]]`)
+
+Full reference and a GLSL deep-dive: `docs/MATERIALS_AND_SHADERS.md`.
+
+Grammar addition (inside a class):
+
+```ebnf
+class_item   = … | posix ;
+posix        = "[:" [ "^" ] posix_name ":]" [ "{" number [ "," number ] "}" ] ;   (* repeat: textures only *)
+posix_name   = material_model | texture ;
+```
+
+| Item                  | Meaning                                                                          |
+|-----------------------|----------------------------------------------------------------------------------|
+| `[:model:]`           | three.js material model (at most one per class; not with `&shader`)             |
+| `[:texture:]`         | procedural texture → color + normal + roughness maps                             |
+| `[:texture:]{u}` / `{u,v}` | texture repeat                                                              |
+| `[:^texture:]`        | inverted texture colors                                                          |
+| several textures      | each instance picks one (seeded, like a palette)                                 |
+
+**Models:** `basic lambert phong toon normal depth standard physical matcap clay jade pearl obsidian clearcoat
+carpaint sheen velvet iridescent soap anisotropic brushed crystal diamond gummy`
+
+**Textures:** `checker stripes dots noise bricks wood marble uvgrid emoji camo tiles circuit scales`
+
+**New shader presets (§9):** `&dissolve &voronoi &rim &hologram &mercury &cosmos &haze &ink &scanline &disco`.
+In every preset, a texture in the same class tints `vC`.
+
+**Draw merging:** the model is part of the draw key; the texture is **not**. All textured instances that share
+geometry, model, flags and motions are one draw whose atlas is the union of their textures. A textured instance
+without a color is white. Inheritance follows §7: the first class to set a material (model, texture or flag) on an
+instance wins.
+
+```
+/(?<grid>\b[[:wood:][:marble:][:^checker:]]{100})(?=tumble:0.3)/iy
+```
+
+Errors: unknown name (with suggestion), real POSIX names (`[:alpha:]`), two models, model + `&shader`, negated model,
+repeat on a model, repeat ≤ 0, unterminated `[:…`, any other nested `[`.

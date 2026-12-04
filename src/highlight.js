@@ -10,7 +10,7 @@ export function highlight(src) {
     [/\\u\{[0-9a-fA-F]*\}?/y, 't-esc'],
     [/\\[1-9][0-9]*/y, 't-grp'],
     [/\\./y, 't-esc'],
-    [/\[[^\]]*\]?/y, 't-cls'],
+    [/\[(?:\[:\^?[a-z]*:\]|[^\]])*\]?/y, 't-cls'], // [:posix:] items nest inside a class (materials additions)
     [/\{\d*(?:,[\d.]*)?\}?[?+]?|[*+?][?+]?/y, 't-q'],
     [/\(\?[=!][^)]*\)?/y, 't-look'],
     [/\(\?R\)|\(\?0\)/y, 't-rec'],

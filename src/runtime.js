@@ -10,6 +10,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { compile } from './compile.js';
 import { COMMON, motionGLSL, presetShaders, spriteShaders, SKY, POST } from './glsl.js';
+import * as MATS from './runtime/materials.js'; // materials additions
 
 const RIGS = {
   studio: { bg: '#0b0d12', sky: '#bcd0ff', ground: '#25252e', sun: '#ffffff', sunI: 2.2, dir: [5, 10, 7], env: 0.5, fog: '#0b0d12' },
@@ -139,6 +140,7 @@ export class RegThree {
     const shared = { rtTime: U.rtTime, rtSunDir: U.rtSunDir, rtSunColor: U.rtSunColor, rtSkyColor: U.rtSkyColor, rtGroundColor: U.rtGroundColor,
       rtFogColor: U.rtFogColor, rtFogDensity: U.rtFogDensity, rtMouse: U.rtMouse, rtClick: U.rtClick, rtCenter: U.rtCenter,
       rtMouseR: U.rtMouseR, rtClickT: U.rtClickT, rtRadius: U.rtRadius };
+    const own = MATS.materialFor(this, d, shared); if (own) return own; // materials additions: [:model:], textures, extra &shaders
     if (d.geom === 'dot' || d.geom.startsWith('emoji:')) {
       const emoji = d.geom !== 'dot';
       const sh = spriteShaders(emoji ? 'emoji' : 'dot', d.motions);
@@ -176,7 +178,7 @@ export class RegThree {
   clearScene() {
     if (!this.scene) return;
     this.scene.traverse(o => {
-      if (o.isInstancedMesh) { o.dispose(); }
+      if (o.isInstancedMesh) { o.dispose(); MATS.release(o); }
       if (o.material && !o.userData.keepMaterial) o.material.dispose();
       if (o.geometry && o.userData.ownGeometry) o.geometry.dispose();
     });
@@ -251,7 +253,7 @@ export class RegThree {
     // the scene itself: one InstancedMesh per draw
     const col = new THREE.Color();
     for (const d of plan.draws) {
-      const mesh = new THREE.InstancedMesh(this.geometry(d.geom, d.detail), this.material(d), d.count);
+      const mesh = new THREE.InstancedMesh(MATS.geometryFor(this.geometry(d.geom, d.detail), d), this.material(d), d.count);
       mesh.instanceMatrix.array.set(d.matrices);
       mesh.instanceMatrix.needsUpdate = true;
       const lin = new Float32Array(d.count * 3);

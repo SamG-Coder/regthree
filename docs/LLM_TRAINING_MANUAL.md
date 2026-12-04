@@ -37,6 +37,12 @@ FLAGS  g ground i orbit-controls m mist s stars y auto-camera d hud u bloom x ex
        v vaporwave k kaleidoscope p pixel t trip c crt o outline h hyper-speed
 RULES  Always add i and y unless told otherwise. Keep instances <= 300000. Prefer one big quantifier
        over many small terms. Classes go AFTER the atom. Lookaheads go AFTER the quantifier.
+SURFACE POSIX items inside a class: [[:toon:]] [red [:marble:] !] [[:wood:]{4}] repeat, [[:^wood:]] inverted.
+       models: basic lambert phong toon normal depth standard physical matcap clay jade pearl obsidian clearcoat
+       carpaint sheen velvet iridescent soap anisotropic brushed crystal diamond gummy (one per class, not with &)
+       textures: checker stripes dots noise bricks wood marble uvgrid emoji camo tiles circuit scales
+       \b[[:wood:][:marble:]]{99} = each picks one, still ONE draw (atlas). More &: dissolve voronoi rim hologram
+       mercury cosmos haze ink scanline disco. Transmission (soap crystal diamond gummy) is costly: keep < 5k.
 ```
 
 ---

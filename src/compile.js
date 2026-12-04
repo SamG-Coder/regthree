@@ -4,6 +4,7 @@
 
 import { parse, RegThreeError, ANY_SHAPES } from './parse.js';
 import { textVoxels } from './font.js';
+import * as MAT from './compile-materials.js'; // materials additions
 
 export const MAX_INSTANCES = 300_000;
 export const MAX_RECURSION = 4;   // (?R) depth
@@ -237,7 +238,7 @@ export const LAYOUT_FNS = {
 };
 
 /* ---------------------------------------------------------------- compiler */
-const inst = (g, wire, bg = false) => ({ g, wire, bg, m: null, c: null, mo: [], neg: null, M: ident() });
+const inst = (g, wire, bg = false) => ({ g, wire, bg, m: null, c: null, mo: [], neg: null, M: ident(), tx: null });
 const transformed = (it, T) => ({ ...it, M: mul(T, it.M) });
 const pushAll = (dst, src) => { for (const x of src) dst.push(x); return dst; }; // spread-push overflows the stack at 100k+
 
@@ -359,7 +360,7 @@ export function compile(srcOrAst, opts = {}) {
     }
 
     if (cls) {
-      const mat = { glow: cls.glow, metal: cls.metal, glass: cls.glass, wire: cls.wire, flat: cls.flat, shader: cls.shader };
+      const mat = { glow: cls.glow, metal: cls.metal, glass: cls.glass, wire: cls.wire, flat: cls.flat, shader: cls.shader, ...MAT.classMaterialFields(cls) };
       const unlocked = out.filter(it => it.c === null);
       unlocked.forEach((it, k) => {
         if (cls.mode === 'solid') it.c = cls.colors[0];
@@ -367,7 +368,7 @@ export function compile(srcOrAst, opts = {}) {
         else if (cls.mode === 'gradient') it.c = gradientAt(cls.colors, unlocked.length > 1 ? k / (unlocked.length - 1) : 0);
       });
       for (const it of out) {
-        if (it.m === null && (mat.glow || mat.metal || mat.glass || mat.wire || mat.flat || mat.shader)) it.m = mat;
+        if (it.m === null && (mat.glow || mat.metal || mat.glass || mat.wire || mat.flat || mat.shader || MAT.classHasMaterial(cls))) { it.m = mat; it.tx = MAT.pickTexture(cls, rng); }
         if (cls.negate) { const base = it.c ?? hexToRgb(defaultColor(it.g)); it.c = base.map(v => 1 - v); }
       }
     }
@@ -423,9 +424,9 @@ function finalize(all, flags, ctx, ast) {
     let m = it.m ?? {};
     if (it.g === 'water' && !m.shader) m = { ...m, shader: 'ocean' };
     if (it.g === 'terrain' && !m.shader) m = { ...m, shader: 'terrain' };
-    const mat = { glow: !!m.glow, metal: !!m.metal, glass: !!m.glass, wire: !!(m.wire || it.wire), flat: !!m.flat, shader: m.shader ?? null };
+    const mat = { glow: !!m.glow, metal: !!m.metal, glass: !!m.glass, wire: !!(m.wire || it.wire), flat: !!m.flat, shader: m.shader ?? null, model: m.model ?? null };
     const motions = it.mo;
-    const key = [it.g, mat.glow, mat.metal, mat.glass, mat.wire, mat.flat, mat.shader, motions.map(x => x.name + x.speed).join(',')].join('|');
+    const key = [it.g, mat.glow, mat.metal, mat.glass, mat.wire, mat.flat, mat.shader, motions.map(x => x.name + x.speed).join(','), MAT.drawKeyPart(it, mat)].join('|');
     let d = map.get(key);
     if (!d) map.set(key, d = { key, geom: it.g, mat, motions, bg: it.bg, list: [] });
     d.list.push(it);
@@ -438,12 +439,12 @@ function finalize(all, flags, ctx, ast) {
     const matrices = new Float32Array(count * 16), colors = new Float32Array(count * 3);
     d.list.forEach((it, i) => {
       matrices.set(it.M, i * 16);
-      colors.set(it.c ?? hexToRgb(defaultColor(it.g)), i * 3);
+      colors.set(it.c ?? (it.tx ? [1, 1, 1] : hexToRgb(defaultColor(it.g))), i * 3); // textured: white so the texture shows
     });
     const detail = count > LOD_THRESHOLD ? 'lo' : 'hi';
     const tris = triangles(d.geom, detail) * count;
     instances += count; triTotal += tris;
-    draws.push({ key: d.key, geom: d.geom, detail, mat: d.mat, motions: d.motions, bg: d.bg, count, triangles: tris, matrices, colors });
+    draws.push({ key: d.key, geom: d.geom, detail, mat: d.mat, motions: d.motions, bg: d.bg, count, triangles: tris, matrices, colors, ...MAT.finalizeDraw(d) });
   }
 
   // lint — feedback an AI can act on
@@ -453,6 +454,7 @@ function finalize(all, flags, ctx, ast) {
     if (d.mat.glass && d.count > 2000) W.push(`% (glass) instances are not depth-sorted inside one draw; ${d.count} of them will show sorting artifacts.`);
     if (d.geom === 'knot' && d.count > 20000) W.push(`${d.count} torus knots ≈ ${(d.triangles / 1e6).toFixed(1)}M triangles. Knots are expensive; try \\t or \\i.`);
   }
+  MAT.materialWarnings(draws, W);
   if (draws.length > 64) W.push(`${draws.length} draw calls. Each unique (shape, material, motion) is one draw; reuse classes and motions to merge them.`);
   if (triTotal > 8e6) W.push(`~${(triTotal / 1e6).toFixed(1)}M triangles. Mobile GPUs will cry.`);
   const emojiDraws = draws.filter(d => d.geom.startsWith('emoji:')).length;
@@ -480,7 +482,7 @@ export function explain(plan) {
   L.push('');
   L.push('  #  geometry   detail  count     material             motions');
   plan.draws.forEach((d, i) => {
-    const m = [d.mat.shader && '&' + d.mat.shader, d.mat.glow && 'glow', d.mat.metal && 'metal', d.mat.glass && 'glass', d.mat.wire && 'wire', d.mat.flat && 'flat'].filter(Boolean).join(' ') || 'standard';
+    const m = [d.mat.shader && '&' + d.mat.shader, d.mat.glow && 'glow', d.mat.metal && 'metal', d.mat.glass && 'glass', d.mat.wire && 'wire', d.mat.flat && 'flat', ...MAT.explainMaterial(d)].filter(Boolean).join(' ') || 'standard';
     const mo = d.motions.map(x => `${x.name}${x.speed !== 1 ? ':' + +x.speed.toFixed(3) : ''}`).join(',') || '-';
     L.push(`  ${String(i + 1).padStart(2)} ${d.geom.padEnd(10)} ${d.detail.padEnd(7)} ${fmt(d.count).padEnd(9)} ${m.padEnd(20)} ${mo}`);
   });
