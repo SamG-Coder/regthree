@@ -73,6 +73,10 @@ ok('err budget', throws(String.raw`/(\b{1000}){1000}/`, /Catastrophic backtracki
 ok('err quantify anchor', throws(String.raw`/^{3}/`, /Nothing to repeat/));
 ok('err bare class', throws(String.raw`/[red]/`, /Nothing to paint/));
 
+// --- every act of the demo (demo.html) must compile, within budget, in whole bars
+{ const { ACTS } = await import('../src/demo-acts.js');
+  for (const a of ACTS) ok(`demo act ${a.id}`, () => { const p = compile(a.src); assert(p.stats.instances > 0 && Number.isInteger(a.bars) && a.bars > 0); }); }
+
 // --- every shipped example must compile
 for (const ex of EXAMPLES) ok(`example ${ex.name}`, () => { const p = compile(ex.src); assert(p.stats.instances > 0); });
 

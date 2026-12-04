@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `demo.html`: **/DEMO(?=SCENE)/**, a 2½-minute demoscene production in 13 acts, each one RegThree program,
+  typed live on screen with its draw-call stats and cut on the downbeat of a synthesized `(*BEAT:120)` soundtrack.
+  Keys: ← → skip, space pause, H hide HUD, F fullscreen; `demo.html#galaxy` starts at an act.
+- The playground header links to the demo.
+
 ## [1.0.0] — 2026-12-04
 
 First public release.

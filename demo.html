@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>/DEMO(?=SCENE)/ — a RegThree production</title>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<style>
+  :root { --esc:#ff79c6; --cls:#50fa7b; --quant:#ffb86c; --grp:#8be9fd; --look:#bd93f9; --anchor:#f1fa8c; --slash:#ff5555; --txt:#f1fa8c; --cmt:#6c7394; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #e8eaf2; overflow: hidden; font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; }
+  #stage { position: fixed; inset: 0; }
+  #stage button { display: none !important; } /* the runtime's unmute chip: the start click already unmuted */
+  .mono { font-family: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; }
+
+  /* start screen */
+  #start { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: radial-gradient(ellipse at center, #1a1033 0%, #000 70%); cursor: pointer; }
+  #start .box { text-align: center; }
+  #start h1 { margin: 0; font: 800 clamp(34px, 7vw, 92px)/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: -2px; }
+  #start h1 .s { color: var(--slash); } #start h1 .a { color: #fff; } #start h1 .l { color: var(--look); } #start h1 .f { color: var(--quant); }
+  #start p { color: #9aa0b8; margin: 18px 0 0; letter-spacing: 2px; text-transform: uppercase; font-size: 12px; }
+  #start .go { margin-top: 34px; display: inline-block; padding: 12px 26px; border: 1px solid #ff71ce; border-radius: 999px; color: #ffd6f5;
+    letter-spacing: 3px; font-size: 13px; animation: pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { from { box-shadow: 0 0 0 #ff71ce00; } to { box-shadow: 0 0 28px #ff71ce88; } }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; transition: opacity .4s; }
+  #hud.hidden { opacity: 0; }
+  #progress { position: absolute; top: 0; left: 0; right: 0; height: 3px; display: flex; gap: 2px; }
+  #progress div { flex: var(--w); background: #ffffff1a; position: relative; overflow: hidden; }
+  #progress div i { position: absolute; inset: 0; width: 0; background: linear-gradient(90deg, #ff71ce, #01cdfe); }
+  #caption { position: absolute; left: 4vw; top: 7vh; max-width: 70vw; }
+  #caption .act { font: 600 12px ui-monospace, Menlo, monospace; letter-spacing: 6px; color: #ff71ce; opacity: 0; transform: translateY(8px); transition: all .6s; }
+  #caption .title { font-weight: 800; font-size: clamp(22px, 3.6vw, 52px); letter-spacing: -1px; margin-top: 6px; text-shadow: 0 2px 24px #000;
+    opacity: 0; transform: translateY(12px); transition: all .7s .1s; }
+  #caption.on .act, #caption.on .title { opacity: 1; transform: none; }
+  #code { position: absolute; left: 4vw; right: 4vw; bottom: 6vh; padding: 14px 18px; border-radius: 10px; background: #05060bcc; border: 1px solid #ffffff14;
+    backdrop-filter: blur(6px); font-size: clamp(12px, 1.25vw, 17px); line-height: 1.5; white-space: pre-wrap; word-break: break-all; min-height: 3.2em; }
+  #code .caret { display: inline-block; width: .6em; height: 1.1em; background: #fff; vertical-align: text-bottom; animation: blink .9s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .t-esc { color: var(--esc); } .t-cls { color: var(--cls); } .t-q { color: var(--quant); font-weight: 600; } .t-grp { color: var(--grp); }
+  .t-look { color: var(--look); } .t-anc { color: var(--anchor); font-weight: 700; } .t-slash { color: var(--slash); font-weight: 700; }
+  .t-flag { color: var(--quant); font-style: italic; } .t-txt { color: var(--txt); text-decoration: underline dotted; } .t-cmt { color: var(--cmt); font-style: italic; }
+  .t-alt { color: var(--slash); } .t-rec { color: #ff5555; background: #ff555522; border-radius: 3px; }
+  #stats { position: absolute; right: 4vw; top: 7vh; text-align: right; font-size: 12px; letter-spacing: 1px; color: #aab; text-shadow: 0 1px 8px #000; }
+  #stats b { display: block; font-size: clamp(18px, 2.4vw, 34px); color: #fff; letter-spacing: -0.5px; font-weight: 800; }
+  #help { position: absolute; right: 4vw; bottom: 1.6vh; font-size: 11px; color: #ffffff55; letter-spacing: 1px; }
+
+  /* transitions */
+  #fade { position: fixed; inset: 0; z-index: 15; background: #000; opacity: 1; pointer-events: none; transition: opacity .35s ease; }
+  #flash { position: fixed; inset: 0; z-index: 14; background: #fff; opacity: 0; pointer-events: none; mix-blend-mode: overlay; }
+
+  /* credits */
+  #credits { position: fixed; inset: 0; z-index: 18; display: none; background: #000d; overflow: hidden; text-align: center; }
+  #credits .roll { position: absolute; left: 0; right: 0; top: 100%; animation: roll 34s linear forwards; }
+  @keyframes roll { to { transform: translateY(calc(-100% - 100vh)); } }
+  #credits h2 { font: 800 40px ui-monospace, Menlo, monospace; margin: 60px 0 10px; }
+  #credits h3 { color: #ff71ce; letter-spacing: 6px; font-size: 12px; margin: 46px 0 10px; }
+  #credits p { margin: 6px 0; color: #c9cde0; font-size: 16px; }
+  #credits code { font-family: ui-monospace, Menlo, monospace; color: var(--grp); }
+  #credits .end { position: fixed; bottom: 5vh; left: 0; right: 0; display: flex; gap: 12px; justify-content: center; }
+  #credits .end a, #credits .end button { pointer-events: auto; background: #111; color: #fff; border: 1px solid #ffffff33; border-radius: 999px; padding: 9px 18px;
+    font: 600 13px ui-sans-serif, system-ui; cursor: pointer; text-decoration: none; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="hud" class="hidden">
+  <div id="progress"></div>
+  <div id="caption"><div class="act mono" id="act"></div><div class="title" id="title"></div></div>
+  <div id="stats" class="mono"></div>
+  <div id="code" class="mono"></div>
+  <div id="help" class="mono">← → skip · space pause · H hide · F fullscreen</div>
+</div>
+<div id="fade"></div>
+<div id="flash"></div>
+
+<div id="start">
+  <div class="box">
+    <h1><span class="s">/</span><span class="a">DEMO</span><span class="l">(?=</span>SCENE<span class="l">)</span><span class="s">/</span><span class="f">gimsy</span></h1>
+    <p>a RegThree production · 13 regexes · 2½ minutes · sound on</p>
+    <div class="go mono">▶ CLICK TO MATCH</div>
+  </div>
+</div>
+
+<div id="credits"><div class="roll" id="roll"></div>
+  <div class="end"><button id="replay">↻ replay</button><a href="./">open the playground</a><a href="https://github.com/SamG-Coder/regthree">GitHub</a></div>
+</div>
+
+<script type="module">
+import { ACTS, BAR } from './src/demo-acts.js';
+import { compile } from './src/compile.js';
+import { highlight } from './src/highlight.js';
+
+const $ = id => document.getElementById(id);
+let r3 = null;
+const plans = new Map();                       // act index -> compiled plan (compiled ahead of time)
+const planFor = i => { if (!plans.has(i)) plans.set(i, compile(ACTS[i].src)); return plans.get(i); };
+
+// progress bar segments
+for (const a of ACTS) { const d = document.createElement('div'); d.style.setProperty('--w', a.bars); d.appendChild(document.createElement('i')); $('progress').appendChild(d); }
+
+let idx = -1, actStart = 0, paused = false, pausedAt = 0, raf = 0, cutTimer = 0;
+const dur = i => ACTS[i].bars * BAR * 1000;
+
+function fmt(n) { return n.toLocaleString('en-US'); }
+
+function showAct(i) {
+  idx = i;
+  const a = ACTS[i];
+  let plan;
+  try { plan = planFor(i); r3.build(plan); }
+  catch (e) { console.error(`act ${a.id}:`, e); return next(); }
+  actStart = performance.now();
+  // caption
+  $('caption').classList.remove('on');
+  $('act').textContent = a.act === 'PROLOGUE' || a.act === 'FIN' ? a.act : `ACT ${a.act}`;
+  $('title').textContent = a.title;
+  requestAnimationFrame(() => $('caption').classList.add('on'));
+  // stats
+  const s = plan.stats;
+  $('stats').innerHTML = `<b>${fmt(s.instances)}</b>instances<br><b>${s.draws}</b>draw call${s.draws === 1 ? '' : 's'}<br><b>${(s.triangles / 1e6).toFixed(2)}M</b>triangles`;
+  // downbeat flash + fade in
+  $('flash').animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 500, easing: 'ease-out' });
+  $('fade').style.opacity = 0;
+  // compile the next act while this one plays, so the cut does not hitch on compile
+  setTimeout(() => { if (i + 1 < ACTS.length) try { planFor(i + 1); } catch { /* reported when shown */ } }, 300);
+  schedule();
+}
+
+function schedule() {
+  clearTimeout(cutTimer);
+  const left = dur(idx) - (performance.now() - actStart);
+  cutTimer = setTimeout(() => {
+    $('fade').style.opacity = 1;                                   // fade to black just before the downbeat
+    setTimeout(next, 330);
+  }, Math.max(0, left - 330));
+}
+
+function next() { if (idx + 1 < ACTS.length) showAct(idx + 1); else credits(); }
+function prev() { showAct(Math.max(0, idx - 1)); }
+
+function tick() {
+  raf = requestAnimationFrame(tick);
+  if (idx < 0 || paused) return;
+  const a = ACTS[idx], t = performance.now() - actStart, d = dur(idx);
+  // progress
+  [...$('progress').children].forEach((el, k) => el.firstChild.style.width = k < idx ? '100%' : k > idx ? '0' : `${Math.min(100, t / d * 100)}%`);
+  // live typing: the program is written during the first 45% of the act
+  const src = a.src.trim();
+  const n = Math.min(src.length, Math.floor(src.length * Math.min(1, t / (d * 0.45))));
+  $('code').innerHTML = highlight(src.slice(0, n)) + (n < src.length || Math.floor(t / 450) % 2 ? '<span class="caret"></span>' : '');
+}
+
+function credits() {
+  clearTimeout(cutTimer);
+  $('hud').classList.add('hidden');
+  const items = [
+    ['DIRECTED BY', ['a regex engine that matches nothing']],
+    ['STARRING', ['<code>\\b</code> as the box', '<code>\\m</code> as the teapot', '<code>\\u{1F438}</code> as the frogs', '<code>(?R)</code> as itself']],
+    ['CINEMATOGRAPHY', ['<code>\\p{Spot}</code> · <code>\\p{Disco}</code> · <code>\\p{Shadow=Soft}</code>']],
+    ['MATERIALS', ['<code>[[:diamond:]]</code> · <code>&amp;rainbow</code> · <code>&amp;cursed</code>']],
+    ['MUSIC', ['<code>(*BEAT:120)</code>, synthesized live, no files']],
+    ['VISUAL EFFECTS', ['<code>(*BLOOM)</code> · <code>(*AFTERIMAGE)</code> · <code>(*FAIL)</code> · flags <code>k t c</code>']],
+    ['STUNT COORDINATION', ['<code>(?=boids)</code>, on the GPU']],
+    ['CATERING', ['<code>CatastrophicBacktrackingError</code> (did not attend)']],
+    ['TOTAL DRAW CALLS IN THE WHOLE FILM', [`${[...plans.values()].reduce((s, p) => s + p.stats.draws, 0)}`]],
+    ['NO LOOKBEHINDS WERE HARMED', ['RegThree does not look into the past']],
+  ];
+  $('roll').innerHTML = `<h2>/DEMO(?=SCENE)/</h2><p>${ACTS.length} regular expressions · 0 matches</p>` +
+    items.map(([h, ps]) => `<h3>${h}</h3>${ps.map(p => `<p>${p}</p>`).join('')}`).join('') +
+    `<h3>MIT LICENSED</h3><p>github.com/SamG-Coder/regthree</p><h2 style="margin-top:80px">/(?=fin)/</h2>`;
+  $('credits').style.display = 'block';
+  $('roll').style.animation = 'none'; void $('roll').offsetWidth; $('roll').style.animation = '';
+}
+
+function start(from = 0) {
+  $('start').style.display = 'none';
+  $('hud').classList.remove('hidden');
+  $('credits').style.display = 'none';
+  showAct(from);
+}
+
+$('start').addEventListener('click', async () => {
+  // this click is the user gesture that lets (*BEAT) play
+  try {
+    const THREE = await import('three');
+    await THREE.AudioContext.getContext().resume();
+    const { RegThree } = await import('./src/runtime.js');
+    r3 ??= new RegThree($('stage'));
+  } catch (e) {
+    $('start').querySelector('.go').textContent = 'WebGL / three.js failed to load: ' + e.message;
+    return;
+  }
+  start(Math.max(0, ACTS.findIndex(a => '#' + a.id === location.hash))); // demo.html#galaxy starts at that act
+  tick();
+}, { once: true });
+
+$('replay').addEventListener('click', () => start());
+
+addEventListener('keydown', e => {
+  if (idx < 0) return;
+  if (e.key === 'ArrowRight') { $('credits').style.display = 'none'; next(); }
+  else if (e.key === 'ArrowLeft') { $('credits').style.display = 'none'; prev(); }
+  else if (e.key === ' ') {
+    e.preventDefault();
+    paused = !paused;
+    if (paused) { pausedAt = performance.now(); clearTimeout(cutTimer); }
+    else { actStart += performance.now() - pausedAt; schedule(); }
+  }
+  else if (e.key === 'h' || e.key === 'H') $('hud').classList.toggle('hidden');
+  else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+});
+
+</script>
+</body>
+</html>

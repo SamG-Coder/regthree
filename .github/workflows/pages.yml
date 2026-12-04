@@ -30,7 +30,7 @@ jobs:
       - name: Assemble site
         run: |
           mkdir _site
-          cp -r index.html src docs examples llms.txt README.md LICENSE _site/
+          cp -r index.html demo.html src docs examples llms.txt README.md LICENSE _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

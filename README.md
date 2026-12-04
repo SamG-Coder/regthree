@@ -14,7 +14,8 @@
 [![Node](https://img.shields.io/badge/node-%3E%3D18-339933?logo=nodedotjs&logoColor=white)](package.json)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](package.json)
 
-**[▶ Open the playground](https://samg-coder.github.io/regthree/)** ·
+**[▶ Watch the demo](https://samg-coder.github.io/regthree/demo.html)** ·
+[Open the playground](https://samg-coder.github.io/regthree/) ·
 [Spec](docs/SPEC.md) ·
 [LLM manual](docs/LLM_TRAINING_MANUAL.md) ·
 [Examples](examples/) ·
