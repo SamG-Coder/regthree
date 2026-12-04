@@ -64,7 +64,7 @@ ok('err color', throws(String.raw`/\b[redd]/`, /Did you mean 'red'/));
 ok('err mix palette gradient', throws(String.raw`/\b[red blue-green]/`, /Cannot mix/));
 ok('err unmatched paren', throws(String.raw`/\b)/`, /Unmatched/));
 ok('err unterminated', throws(String.raw`/\b`, /Unterminated/));
-ok('err flag', throws(String.raw`/\b/q`, /Invalid flag/));
+ok('err flag', throws(String.raw`/\b/Q`, /Invalid flag/)); // every lowercase letter is a flag now
 ok('err dup flag', throws(String.raw`/\b/gg`, /Duplicate flag/));
 ok('err lookbehind', throws(String.raw`/\b(?<=spin)/`, /Lookbehind/));
 ok('err backref', throws(String.raw`/\1(\b)/`, /Backreference/));
@@ -90,6 +90,8 @@ for (const file of ['README.md', 'docs/SPEC.md', 'docs/LLM_TRAINING_MANUAL.md', 
   for (let i = blocks.length - 1; i >= 0; i--) if (!blocks[i].startsWith('/')) blocks.splice(i, 1);
   blocks.forEach((b, i) => ok(`${file} block ${i + 1}`, () => compile(b)));
 }
+
+(await import('./fx.mjs')).default(ok, assert, throws); // --- fx/compute additions ---
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (process.argv.includes('--explain')) for (const ex of EXAMPLES) console.log(`\n== ${ex.name}\n${ex.src}\n${explain(compile(ex.src))}`);

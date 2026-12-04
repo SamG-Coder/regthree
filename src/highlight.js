@@ -6,6 +6,7 @@ export function highlight(src) {
   const span = (cls, text) => { out += `<span class="${cls}">${esc(text)}</span>`; };
   const rules = [
     [/\(\?#[^)]*\)?/y, 't-cmt'],
+    [/\(\*[A-Za-z_]*(?:[:=][^)\s]*)?\)?/y, 't-verb'], // --- fx/compute additions: (*VERB) ---
     [/\\Q[\s\S]*?(?:\\E|$)/y, 't-txt'],
     [/\\u\{[0-9a-fA-F]*\}?/y, 't-esc'],
     [/\\[1-9][0-9]*/y, 't-grp'],

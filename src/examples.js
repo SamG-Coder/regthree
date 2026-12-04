@@ -1,5 +1,6 @@
 // Golden examples. These are the canonical training set: every one is tested (npm test)
 // and mirrored to examples/*.r3 by `node bin/r3.mjs examples`.
+import { EXAMPLES_FX } from './examples-fx.js'; // --- fx/compute additions ---
 export const EXAMPLES = [
   {
     name: 'hello-box',
@@ -184,4 +185,5 @@ export const EXAMPLES = [
     intent: 'Two hundred thousand animated cubes. One draw call.',
     src: String.raw`/(?<cube>\b[#ff5d73-#ffd166-#4cc9f0 0.6]{200000,0.6})(?=wave)/idy`,
   },
+  ...EXAMPLES_FX, // --- fx/compute additions ---
 ];

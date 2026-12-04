@@ -1,3 +1,4 @@
+import { FX_LOCAL, FX_WORLD, fxMotionPrelude } from './glsl-fx.js'; // --- fx/compute additions ---
 // All GLSL lives here. Every motion runs in the vertex shader: zero CPU cost per instance,
 // which is why 200k animated instances is one draw call and ~0ms of JavaScript per frame.
 
@@ -67,6 +68,9 @@ const WORLD = {
   boom: '{ float dt = t - rtClickT; vec3 d = o - rtClick; float L = length(d); float f = exp(-dt*2.0*S) * smoothstep(rtRadius, 0.0, L) * step(0.0, dt); off += (L > 1e-3 ? d / L : vec3(0.0, 1.0, 0.0)) * f * rtRadius * 0.6 + vec3(0.0, f*rtRadius*0.4, 0.0); }',
 };
 
+// --- fx/compute additions: audio, morph and GPU-compute motions (src/glsl-fx.js) ---
+Object.assign(LOCAL, FX_LOCAL); Object.assign(WORLD, FX_WORLD);
+
 const f = x => { const s = String(+x); return s.includes('.') || s.includes('e') ? s : s + '.0'; };
 
 /** GLSL defining `mat4 rtIM` and `void rtMotion(inout vec3 p, inout vec3 n)` for a list of motions. */
@@ -77,6 +81,7 @@ export function motionGLSL(motions) {
     else if (WORLD[m.name]) world.push(WORLD[m.name].replaceAll('S', `(${f(m.speed)})`)); // capital S is only ever the speed
   }
   return /* glsl */`
+${fxMotionPrelude(motions)}
 mat4 rtIM;
 void rtMotion(inout vec3 p, inout vec3 n) {
   float id = float(gl_InstanceID);

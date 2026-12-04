@@ -14,12 +14,74 @@ export const LOCAL_MOTIONS = ['spin', 'tumble', 'pulse', 'jelly', 'twist', 'squa
 export const WORLD_MOTIONS = ['bob', 'wave', 'orbit', 'bounce', 'fall', 'explode', 'swarm', 'shake', 'vortex', 'flee', 'chase', 'boom', 'rise'];
 export const MACRO_MOTIONS = { dance: ['squash', 'bounce', 'spin'], party: ['dance', 'pulse', 'swarm'], panic: ['shake', 'flee', 'blink'], chill: ['bob:0.3', 'spin:0.2'] };
 export const MOTIONS = [...LOCAL_MOTIONS, ...WORLD_MOTIONS, ...Object.keys(MACRO_MOTIONS)];
+
+// --- fx/compute additions ---------------------------------------------------------------------------------------
+// Motions: `beat`/`groove` react to audio, `morph` blends toward sphere/cube, compute motions live on the GPU.
+export const FX_LOCAL_MOTIONS = ['beat', 'morph'];
+export const COMPUTE_MOTIONS = ['boids', 'gravity', 'cloth']; // state lives in float textures (GPUComputationRenderer)
+export const FX_WORLD_MOTIONS = ['groove', ...COMPUTE_MOTIONS];
+LOCAL_MOTIONS.push(...FX_LOCAL_MOTIONS); WORLD_MOTIONS.push(...FX_WORLD_MOTIONS); MOTIONS.push(...FX_LOCAL_MOTIONS, ...FX_WORLD_MOTIONS);
+MACRO_MOTIONS.rave = ['beat', 'groove', 'spin']; MOTIONS.push('rave');
+
+// Verbs: PCRE `(*NAME)` / `(*NAME:arg)`. Zero-width, program-wide (like PCRE start-of-pattern options).
+// arg: 'none' | 'num' (optional number) | 'word' (optional lowercase name from `words`). `alias` renames.
+export const LUTS = ['noir', 'sepia', 'warm', 'cool', 'teal', 'vapor', 'matrix', 'blood', 'gameboy', 'invert'];
+export const VERBS = {
+  // post-processing, listed in composer order (see src/fx-plan.js for the pipeline + costs)
+  PIXELATE: { arg: 'num', min: 1, max: 64, group: 'post', doc: 'RenderPixelatedPass (pixel size, default 6)' },
+  SSAO: { arg: 'num', min: 0, max: 4, group: 'post', doc: 'depth-only screen-space AO, works with GPU motions (intensity, default 1)' },
+  GTAO: { arg: 'num', min: 0, max: 4, group: 'post', doc: 'three GTAOPass (static geometry only; intensity)' },
+  SAO: { arg: 'num', min: 0, max: 4, group: 'post', doc: 'three SAOPass (static geometry only; intensity)' },
+  DOF: { arg: 'num', min: 0, max: 100, group: 'post', doc: 'depth of field from the real depth buffer (blur strength, default 6)' },
+  BOKEH: { alias: 'DOF', arg: 'num', min: 0, max: 100, group: 'post', doc: 'alias of (*DOF)' },
+  TILTSHIFT: { arg: 'num', min: 0, max: 100, group: 'post', doc: 'miniature-world blur by screen height (strength, default 6)' },
+  OUTLINE: { arg: 'num', min: 0, max: 10, group: 'post', doc: 'three OutlinePass around motionless draws (thickness)' },
+  BLOOM: { arg: 'num', min: 0, max: 5, group: 'post', doc: 'UnrealBloomPass (strength, default 0.9)' },
+  AFTERIMAGE: { arg: 'num', min: 0, max: 0.999, group: 'post', doc: 'AfterimagePass motion trails (damp 0..0.999, default 0.92)' },
+  TRAILS: { alias: 'AFTERIMAGE', arg: 'num', min: 0, max: 0.999, group: 'post', doc: 'alias of (*AFTERIMAGE)' },
+  RGBSHIFT: { arg: 'num', min: 0, max: 0.1, group: 'post', doc: 'RGBShiftShader (amount, default 0.004)' },
+  HALFTONE: { arg: 'num', min: 1, max: 64, group: 'post', doc: 'HalftonePass (dot radius px, default 4)' },
+  DOTSCREEN: { arg: 'num', min: 0.1, max: 10, group: 'post', doc: 'DotScreenShader (scale, default 1.2)' },
+  SOBEL: { arg: 'none', group: 'post', doc: 'luminosity + SobelOperatorShader edge render' },
+  GLITCH: { arg: 'num', min: 0, max: 2, group: 'post', doc: 'GlitchPass (0 calm · 1 normal · 2 goWild)' },
+  FILM: { arg: 'num', min: 0, max: 2, group: 'post', doc: 'FilmPass grain + scanlines (intensity, default 0.5)' },
+  LUT: { arg: 'word', words: LUTS, group: 'post', doc: 'LUTPass with a procedural 3D LUT (default teal)' },
+  FXAA: { arg: 'none', group: 'post', doc: 'FXAAShader antialiasing (cheap)' },
+  SMAA: { arg: 'none', group: 'post', doc: 'SMAAPass antialiasing (better, 3 passes)' },
+  // time
+  SLOWMO: { arg: 'num', min: 0.01, max: 100, group: 'time', doc: 'time scale (default 0.25; >1 is fast-forward)' },
+  REVERSE: { arg: 'none', group: 'time', doc: 'time runs backwards (GPU physics excepted — entropy)' },
+  PAUSE: { arg: 'num', min: 0, max: 1e6, group: 'time', doc: 'freeze time at t seconds (photo mode, default 1)' },
+  SKIP: { arg: 'num', min: 1, max: 10, group: 'time', doc: 'render every nth frame (battery saver, default 2)' },
+  DOLLY: { arg: 'num', min: 1, max: 600, group: 'time', doc: 'AnimationMixer camera keyframe flythrough (seconds per loop, default 16)' },
+  // audio (silent until the user clicks; the mic is only ever requested from a button)
+  BEAT: { arg: 'num', min: 30, max: 300, group: 'audio', doc: 'synth drum machine + AnalyserNode -> (?=beat) (bpm, default 120)' },
+  TONE: { arg: 'num', min: 20, max: 4000, group: 'audio', doc: 'PositionalAudio drone at the scene center (Hz, default 110)' },
+  THEREMIN: { arg: 'none', group: 'audio', doc: 'PositionalAudio that follows the pointer; pitch = height' },
+  MIC: { arg: 'none', group: 'audio', doc: 'adds a button; on click, the microphone drives (?=beat)' },
+  // XR
+  VR: { arg: 'none', group: 'xr', doc: 'WebXR VRButton; scene becomes a 1.5 m diorama' },
+  AR: { arg: 'none', group: 'xr', doc: 'WebXR ARButton; diorama on your table, sky removed' },
+  // perf
+  BENCH: { arg: 'num', min: 1, max: 120, group: 'perf', doc: 'benchmark for n seconds (default 5), frame-time graph + report' },
+  HUD: { arg: 'none', group: 'perf', doc: 'frame-time graph (also shown with flag d)' },
+  LIMIT_MATCH: { arg: 'num', min: 1, max: 300000, group: 'perf', doc: 'PCRE match limit = instance budget for this program' },
+  // real PCRE verbs, reinterpreted
+  FAIL: { arg: 'none', group: 'post', doc: 'it renders, but it is having a bad day (glitch + blood LUT)' },
+  F: { alias: 'FAIL', arg: 'none', group: 'post', doc: 'alias of (*FAIL)' },
+  ACCEPT: { arg: 'none', group: 'post', doc: 'warm grade + gentle bloom: the scene accepts you as you are' },
+  UTF: { arg: 'none', group: 'noop', doc: 'accepted and ignored (RegThree is always UTF)' },
+  UCP: { arg: 'none', group: 'noop', doc: 'accepted and ignored' },
+};
+// --- end fx/compute additions ------------------------------------------------------------------------------------
 export const SHADERS = ['toon', 'plasma', 'holo', 'lava', 'rainbow', 'ocean', 'terrain', 'xray', 'glitch', 'matrix',
   'zebra', 'chrome', 'sparkle', 'normals', 'cursed', 'fire'];
 export const FLAGS = {
   g: 'ground', i: 'interactive', m: 'mist', s: 'stars', y: 'sticky-camera',
   d: 'debug-hud', u: 'ultra-bloom', x: 'extended', v: 'vaporwave', k: 'kaleidoscope',
   p: 'pixel', t: 'trip', c: 'crt', o: 'outline', h: 'hyper-speed',
+  // --- fx/compute additions (flags) ---
+  b: 'beat', j: 'jank', n: 'noir', q: 'quality', r: 'rewind', w: 'whoosh', z: 'zzz',
 };
 export const QUANT_STAR = 512;
 export const QUANT_PLUS = 64;
@@ -165,6 +227,12 @@ class PatternParser {
     const atom = this.parseAtom();
     if (!atom) return null; // comment
     const term = { type: 'term', atom, cls: null, quant: null, looks: [], pos };
+    if (atom.type === 'verb') { // --- fx/compute additions: verbs are zero-width, nothing may modify them ---
+      this.skipX();
+      const c = this.peek(), what = c === '[' ? 'paint' : '{*+?'.includes(c ?? 'x') ? 'repeat' : this.starts('(?=') || this.starts('(?!') ? 'animate' : null;
+      if (what) throw this.err(`Nothing to ${what}: the verb (*${atom.name}) is zero-width and applies to the whole program`);
+      return term;
+    }
     for (;;) {
       this.skipX();
       const c = this.peek();
@@ -232,6 +300,7 @@ class PatternParser {
     if (c === '$') { this.i++; return { type: 'anchor', which: 'end', pos }; }
     if (/\s/.test(c)) { this.i++; return { type: 'space', pos }; }
     if (c === '(') {
+      if (this.starts('(*')) return this.parseVerb(); // --- fx/compute additions: (*VERB) ---
       if (this.starts('(?#')) { this.skipComment(); return null; }
       if (this.starts('(?R)') || this.starts('(?0)')) { this.i += 4; return { type: 'recurse', pos }; }
       if (this.starts('(?=') || this.starts('(?!')) throw this.err('Nothing to animate: a lookahead (motion) must follow an atom');
@@ -269,6 +338,42 @@ class PatternParser {
       throw this.err(`Literal '${c}': RegThree matches geometry, not text.${hint}`);
     }
     throw this.err(`Unexpected '${c}'`);
+  }
+
+  // --- fx/compute additions: (*VERB) / (*VERB:arg) / (*VERB=arg) — PCRE verbs, zero-width, program-wide ---
+  parseVerb() {
+    const pos = this.i;
+    const m = /^\(\*([A-Za-z_]*)(?:([:=])([^)\s]*))?(\))?/.exec(this.src.slice(this.i, this.end));
+    if (!m[4]) throw this.err("Unterminated verb: expected (*NAME) or (*NAME:arg)", pos);
+    const name = m[1];
+    if (!name) throw this.err(`Empty verb (*). Verbs: ${Object.keys(VERBS).map(v => `(*${v})`).join(' ')}`, pos);
+    if (name !== name.toUpperCase()) throw this.err(`Verbs are UPPERCASE, like in PCRE: (*${name.toUpperCase()})`, pos);
+    const spec = VERBS[name];
+    if (!spec) {
+      const s = closest(name, Object.keys(VERBS));
+      throw this.err(`Unknown verb (*${name}).${s ? ` Did you mean (*${s})?` : ''} Verbs: ${Object.keys(VERBS).map(v => `(*${v})`).join(' ')}`, pos);
+    }
+    let arg = null;
+    if (m[2]) {
+      const raw = m[3];
+      if (!raw.length) throw this.err(`(*${name}${m[2]}) needs an argument after '${m[2]}'`, pos);
+      if (spec.arg === 'none') throw this.err(`(*${name}) takes no argument`, pos);
+      if (spec.arg === 'word') {
+        if (!/^[a-z][a-z0-9_]*$/.test(raw)) throw this.err(`(*${name}:…) takes a lowercase name, got '${raw}'`, pos);
+        if (spec.words && !spec.words.includes(raw)) {
+          const s = closest(raw, spec.words);
+          throw this.err(`Unknown (*${name}:${raw}).${s ? ` Did you mean '${s}'?` : ''} Options: ${spec.words.join(', ')}`, pos);
+        }
+        arg = raw;
+      } else {
+        if (!/^-?\d*\.?\d+$/.test(raw)) throw this.err(`(*${name}:…) takes a number, got '${raw}'`, pos);
+        arg = +raw;
+        if (spec.min !== undefined && arg < spec.min) throw this.err(`(*${name}:${raw}) is below the minimum ${spec.min}`, pos);
+        if (spec.max !== undefined && arg > spec.max) throw this.err(`(*${name}:${raw}) is above the maximum ${spec.max}`, pos);
+      }
+    }
+    this.i += m[0].length;
+    return { type: 'verb', name: spec.alias ?? name, arg, pos };
   }
 
   parseQuant() {

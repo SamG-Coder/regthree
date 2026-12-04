@@ -3,7 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { parse, SHAPES, LAYOUTS, LOCAL_MOTIONS, WORLD_MOTIONS, MACRO_MOTIONS, SHADERS, NAMED_COLORS } from '../src/parse.js';
+import { parse, SHAPES, LAYOUTS, LOCAL_MOTIONS, WORLD_MOTIONS, MACRO_MOTIONS, SHADERS, NAMED_COLORS, VERBS, LUTS } from '../src/parse.js';
 import { compile, explain } from '../src/compile.js';
 import { EXAMPLES } from '../src/examples.js';
 import { roll } from '../src/roll.js';
@@ -54,7 +54,8 @@ try {
       const v = [...Object.keys(SHAPES).flatMap(k => ['\\' + k, '\\' + k.toUpperCase()]), '\\w', '\\n', '\\.', '\\u{', '\\Q', '\\E', '.', '^', '$',
         '(', ')', '(?:', '(?R)', '(?#', '|', '*', '+', '?', '{', '}', '[', ']', '[^', '-', '*', '!', '%', '~', '=', '@',
         ...LAYOUTS.map(l => `(?<${l}>`), '(?=', '(?!', ...[...LOCAL_MOTIONS, ...WORLD_MOTIONS, ...Object.keys(MACRO_MOTIONS)],
-        ...SHADERS.map(s => '&' + s), ...Object.keys(NAMED_COLORS), 'gimsyduxvkptcoh'];
+        ...SHADERS.map(s => '&' + s), ...Object.keys(NAMED_COLORS), 'gimsyduxvkptcoh',
+        ...Object.keys(VERBS).map(v => `(*${v}`), ':', '=', ...LUTS, 'bjnqrwz']; // --- fx/compute additions ---
       console.log(v.join('\n'));
       break;
     }
