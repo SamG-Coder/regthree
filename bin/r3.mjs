@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { parse, SHAPES, LAYOUTS, LOCAL_MOTIONS, WORLD_MOTIONS, MACRO_MOTIONS, SHADERS, NAMED_COLORS } from '../src/parse.js';
 import { NAMED_GEOMETRIES, LAYOUT_MODS } from '../src/geometry-table.js'; // --- geometry additions
+import { MATERIAL_MODELS, TEXTURES } from '../src/parse.js'; // materials additions
 import { compile, explain } from '../src/compile.js';
 import { EXAMPLES } from '../src/examples.js';
 import { roll } from '../src/roll.js';
@@ -57,6 +58,7 @@ try {
         ...LAYOUTS.map(l => `(?<${l}>`), '(?=', '(?!', ...[...LOCAL_MOTIONS, ...WORLD_MOTIONS, ...Object.keys(MACRO_MOTIONS)],
         ...SHADERS.map(s => '&' + s), ...Object.keys(NAMED_COLORS), 'gimsyduxvkptcoh'];
       v.push(...Object.keys(NAMED_GEOMETRIES).map(g => `\\N{${g}}`), '(?>', '(?|', '(?(', '(?(DEFINE)', '(?(R)', ...Object.keys(LAYOUT_MODS).map(m => '_' + m)); // --- geometry additions
+      v.push(...[...Object.keys(MATERIAL_MODELS), ...TEXTURES].map(n => `[:${n}:]`), ...TEXTURES.map(n => `[:^${n}:]`)); // materials additions
       console.log(v.join('\n'));
       break;
     }

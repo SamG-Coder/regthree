@@ -43,6 +43,12 @@ CURVE  (?>…) tube through the group's copies, (?|…) fat line. () = invisible
 MORE LAYOUTS hexgrid poisson voronoi torus mobius mandelbrot julia plant fern menger maze city gears solar atom
        dna dragon hilbert lorenz koch stairs cylinder ripple arch fountain burst. Mods: (?<scatter_sym6_jitter>…)
        _jitter _wild _grow _shrink _mirror _symN _flat _upright.   IF (?(1)yes|no) (?(R)…) (?(DEFINE)…)
+SURFACE POSIX items inside a class: [[:toon:]] [red [:marble:] !] [[:wood:]{4}] repeat, [[:^wood:]] inverted.
+       models: basic lambert phong toon normal depth standard physical matcap clay jade pearl obsidian clearcoat
+       carpaint sheen velvet iridescent soap anisotropic brushed crystal diamond gummy (one per class, not with &)
+       textures: checker stripes dots noise bricks wood marble uvgrid emoji camo tiles circuit scales
+       \b[[:wood:][:marble:]]{99} = each picks one, still ONE draw (atlas). More &: dissolve voronoi rim hologram
+       mercury cosmos haze ink scanline disco. Transmission (soap crystal diamond gummy) is costly: keep < 5k.
 ```
 
 ---

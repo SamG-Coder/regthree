@@ -102,6 +102,7 @@ export function parse(src) {
       if (c === '\\' && src[j + 1] === 'Q') { const k = src.indexOf('\\E', j + 2); j = k < 0 ? src.length : k + 1; continue; }
       if (c === '\\') { j++; continue; }
       if (!inClass && src.startsWith('(?#', j)) { const k = src.indexOf(')', j); if (k < 0) break; j = k; continue; }
+      if (inClass && src.startsWith('[:', j)) { const k = src.indexOf(':]', j + 2); if (k > 0) { j = k + 1; continue; } } // materials additions
       if (c === '[') inClass = true;
       else if (c === ']') inClass = false;
       else if (c === '/' && !inClass) break;
@@ -377,7 +378,7 @@ class PatternParser {
   parseClass() {
     const pos = this.i;
     this.i++; // [
-    const cls = { negate: false, colors: [], mode: null, glow: false, metal: false, glass: false, wire: false, flat: false, shader: null, scale: 1, offset: null, pos };
+    const cls = { negate: false, colors: [], mode: null, glow: false, metal: false, glass: false, wire: false, flat: false, shader: null, scale: 1, offset: null, pos, model: null, tex: null }; // model/tex: materials additions
     if (this.peek() === '^') { this.i++; cls.negate = true; }
     let sawRange = false, sawAdjacent = false, lastWasColor = false, pendingRange = false;
     for (;;) {
@@ -385,6 +386,7 @@ class PatternParser {
       if (c === undefined) throw this.err("Unterminated character class: missing ']'", pos);
       if (c === ']') { this.i++; break; }
       if (/\s/.test(c)) { this.i++; continue; }
+      if (c === '[') { this.parsePosixItem(cls); lastWasColor = false; continue; } // materials additions: [:name:]
       const rest = this.src.slice(this.i, this.end);
       let m;
       if ((m = /^#[0-9a-fA-F]+/.exec(rest)) || (m = /^[a-z]+/.exec(rest))) {
@@ -422,11 +424,59 @@ class PatternParser {
       }
       const flag = { '*': 'glow', '!': 'metal', '%': 'glass', '~': 'wire', '=': 'flat' }[c];
       if (flag) { cls[flag] = true; this.i++; continue; }
-      throw this.err(`Unexpected '${c}' in character class. Allowed: colors, ranges (a-b), * ! % ~ =, &shader, scale number, @x,y,z offset`);
+      throw this.err(`Unexpected '${c}' in character class. Allowed: colors, ranges (a-b), * ! % ~ =, &shader, [:model:] / [:texture:], scale number, @x,y,z offset`);
     }
     if (pendingRange) throw this.err('Range must end with a color');
+    if (cls.model && cls.shader) throw this.err(`Pick one: [:${cls.model}:] (a material model) or &${cls.shader} (a custom shader), not both`, pos); // materials additions
     if (sawRange && sawAdjacent) throw this.err('Cannot mix a palette (adjacent colors) and a gradient (a-b) in one class', pos);
     cls.mode = cls.colors.length === 0 ? null : cls.colors.length === 1 ? 'solid' : sawRange ? 'gradient' : 'palette';
     return cls;
   }
 }
+
+// --- materials additions ---------------------------------------------------------------------------------------
+// POSIX bracket expressions inside a class pick a material model or a procedural texture:
+//   [[:physical:]]  [[:toon:]]  [red [:marble:] !]  [[:checker:]{8}]  [[:^wood:]]  [[:wood:][:marble:][:bricks:]]
+// They are real POSIX syntax (`[[:alpha:]]`, PCRE's negated `[[:^alpha:]]`); `{u,v}` after a texture is texture
+// repeat (inside a regex class `{8}` is just three literal characters, so it still parses as regex).
+export const MATERIAL_MODELS = {
+  basic: 'MeshBasicMaterial (unlit)', lambert: 'MeshLambertMaterial (matte, cheap)', phong: 'MeshPhongMaterial (plastic shine)',
+  toon: 'MeshToonMaterial, 3-step gradient map', normal: 'MeshNormalMaterial (normals as RGB)', depth: 'linear depth, white = near',
+  standard: 'MeshStandardMaterial (the default, explicit)', physical: 'MeshPhysicalMaterial, light clearcoat',
+  matcap: 'MeshMatcapMaterial, procedural studio matcap', clay: 'matcap: warm sculpting clay', jade: 'matcap: green stone with a rim',
+  pearl: 'matcap: pink-blue iridescent pearl', obsidian: 'matcap: black glass, hard highlights',
+  clearcoat: 'physical: clearcoat 1', carpaint: 'physical: metallic base + mirror clearcoat', sheen: 'physical: sheen 1 (fabric)',
+  velvet: 'physical: rough velvet sheen', iridescent: 'physical: thin-film iridescence', soap: 'physical: soap bubble (transmission + iridescence)',
+  anisotropic: 'physical: anisotropy 1', brushed: 'physical: brushed metal (anisotropic)', crystal: 'physical: transmission, ior 1.5',
+  diamond: 'physical: transmission, ior 2.42, dispersion 5', gummy: 'physical: soft transmissive candy',
+};
+export const TEXTURES = ['checker', 'stripes', 'dots', 'noise', 'bricks', 'wood', 'marble', 'uvgrid', 'emoji', 'camo', 'tiles', 'circuit', 'scales'];
+export const MATERIAL_SHADERS = ['dissolve', 'voronoi', 'rim', 'hologram', 'mercury', 'cosmos', 'haze', 'ink', 'scanline', 'disco'];
+SHADERS.push(...MATERIAL_SHADERS);
+export const POSIX_REAL = ['alpha', 'digit', 'alnum', 'upper', 'lower', 'space', 'punct', 'print', 'graph', 'cntrl', 'xdigit', 'blank', 'word', 'ascii'];
+
+/** Parse one `[:name:]` / `[:^name:]` (+ optional `{u}` / `{u,v}` repeat) inside a class. Mutates cls. */
+function parsePosixItem(p, cls) {
+  const pos = p.i;
+  const m = /^\[:(\^?)([a-z]*):\](?:\{(\d*\.?\d+)(?:,(\d*\.?\d+))?\})?/.exec(p.src.slice(p.i, p.end));
+  if (!m) throw p.err(/^\[:/.test(p.src.slice(p.i, p.end)) ? "Unterminated POSIX class: expected [:name:]" : "Nested '[' in a class: only POSIX items like [:toon:] or [:checker:] may appear here");
+  const [all, neg, name, ru, rv] = m;
+  if (MATERIAL_MODELS[name]) {
+    if (neg) throw p.err(`[:^${name}:] — a material model cannot be negated (only textures can: [:^checker:]). Use [^…] to invert colors.`, pos);
+    if (ru) throw p.err(`Repeat {…} only applies to textures, not to the material model [:${name}:]`, pos);
+    if (cls.model) throw p.err(`A class can only have one material model (already [:${cls.model}:])`, pos);
+    cls.model = name;
+  } else if (TEXTURES.includes(name)) {
+    const rep = [ru ? +ru : 1, rv ? +rv : ru ? +ru : 1];
+    if (rep[0] <= 0 || rep[1] <= 0) throw p.err('Texture repeat must be > 0', pos);
+    (cls.tex ??= []).push({ name, inv: !!neg, rep });
+  } else {
+    const all2 = [...Object.keys(MATERIAL_MODELS), ...TEXTURES];
+    const s = closest(name, all2);
+    const real = POSIX_REAL.includes(name) ? `[:${name}:] is a real POSIX class, but RegThree has no alphabet. ` : '';
+    throw p.err(`${real}Unknown material/texture [:${name}:].${s ? ` Did you mean [:${s}:]?` : ''} Models: ${Object.keys(MATERIAL_MODELS).join(' ')}. Textures: ${TEXTURES.join(' ')}`, pos);
+  }
+  p.i += all.length;
+}
+PatternParser.prototype.parsePosixItem = function (cls) { parsePosixItem(this, cls); };
+// --- end materials additions -----------------------------------------------------------------------------------
