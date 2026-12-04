@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Language specification
+    url: https://github.com/SamG-Coder/regthree/blob/main/docs/SPEC.md
+    about: Check whether the behavior is specified before reporting it.
+  - name: Security issue
+    url: https://github.com/SamG-Coder/regthree/security/advisories/new
+    about: Please report security issues privately.

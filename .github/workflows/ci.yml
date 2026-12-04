@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Tests (parser, compiler, examples, docs code blocks)
+        run: npm test
+
+      - name: examples/*.r3 mirrors are up to date
+        run: |
+          node bin/r3.mjs examples
+          git diff --exit-code -- examples/ || (echo "::error::Run 'npm run examples' and commit the result" && exit 1)
+
+      - name: CLI smoke test
+        run: |
+          node bin/r3.mjs check -e "/(?<ring>\t[hotpink-cyan*]{64})(?=spin)/iy"
+          node bin/r3.mjs explain examples/galaxy.r3
+          node bin/r3.mjs roll 25 > /tmp/rolled.txt
+          while IFS= read -r line; do node bin/r3.mjs check -e "$line" > /dev/null; done < /tmp/rolled.txt
+          node bin/r3.mjs vocab > /dev/null

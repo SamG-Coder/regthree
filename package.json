@@ -1,13 +1,67 @@
 {
   "name": "regthree",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Regex, but it only matches three.js scenes. A joke language for AIs that is unreasonably well documented.",
+  "keywords": [
+    "three.js",
+    "threejs",
+    "webgl",
+    "regex",
+    "dsl",
+    "esolang",
+    "instancing",
+    "glsl",
+    "shaders",
+    "llm",
+    "ai",
+    "procedural",
+    "generative-art"
+  ],
+  "homepage": "https://samg-coder.github.io/regthree/",
+  "bugs": {
+    "url": "https://github.com/SamG-Coder/regthree/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SamG-Coder/regthree.git"
+  },
+  "license": "MIT",
+  "author": "SamG-Coder",
   "type": "module",
-  "bin": { "r3": "bin/r3.mjs" },
+  "exports": {
+    ".": "./src/compile.js",
+    "./parse": "./src/parse.js",
+    "./runtime": "./src/runtime.js",
+    "./highlight": "./src/highlight.js",
+    "./roll": "./src/roll.js"
+  },
+  "bin": {
+    "r3": "bin/r3.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "docs/",
+    "examples/",
+    "index.html",
+    "llms.txt",
+    "AGENTS.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "test": "node test/run.mjs",
     "serve": "node tools/serve.mjs",
-    "explain": "node bin/r3.mjs explain"
+    "explain": "node bin/r3.mjs explain",
+    "examples": "node bin/r3.mjs examples"
   },
-  "license": "MIT"
+  "peerDependencies": {
+    "three": ">=0.170.0"
+  },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
+    }
+  }
 }

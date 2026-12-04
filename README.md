@@ -1,3 +1,5 @@
+<div align="center">
+
 # RegThree
 
 ```text
@@ -5,6 +7,22 @@
 ```
 
 **Regex, but it only matches three.js scenes.**
+
+[![CI](https://github.com/SamG-Coder/regthree/actions/workflows/ci.yml/badge.svg)](https://github.com/SamG-Coder/regthree/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![three.js](https://img.shields.io/badge/three.js-r170-black?logo=threedotjs)](https://threejs.org)
+[![Node](https://img.shields.io/badge/node-%3E%3D18-339933?logo=nodedotjs&logoColor=white)](package.json)
+[![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](package.json)
+
+**[▶ Open the playground](https://samg-coder.github.io/regthree/)** ·
+[Spec](docs/SPEC.md) ·
+[LLM manual](docs/LLM_TRAINING_MANUAL.md) ·
+[Examples](examples/) ·
+[Contributing](CONTRIBUTING.md)
+
+</div>
+
+---
 
 RegThree is a joke language that looks exactly like a regular expression and compiles to a GPU-instanced
 three.js scene. It is aimed at AIs that generate games and scenes, and it ships with an unreasonable amount of
@@ -83,6 +101,32 @@ The parser and compiler never import three.js, so the whole language runs in Nod
 and every animation is a few lines of vertex shader, so 200,000 animated cubes cost one draw call and no JavaScript
 per frame.
 
+## Using the runtime in your own page
+
+```html
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<div id="scene" style="width:100vw;height:100vh"></div>
+<script type="module">
+  import { RegThree } from './src/runtime.js';
+  const r3 = new RegThree(document.getElementById('scene'));
+  r3.run('/^(?<ring>\\t[hotpink-cyan*]{64})(?=spin,bob)$/isy');
+</script>
+```
+
+`run()` throws a `RegThreeError` with a caret-pointed message for invalid programs and keeps the previous scene
+running. Use `compile()` from `src/compile.js` on its own to validate or inspect programs without WebGL.
+
+## Contributing
+
+Proposals for new syntax are welcome, as long as they are made of real regex. See
+[CONTRIBUTING.md](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md) and the
+[security policy](SECURITY.md).
+
 ## License
 
-MIT. The teapot belongs to Utah.
+[MIT](LICENSE) © 2026 SamG-Coder and RegThree contributors. The teapot belongs to Utah.

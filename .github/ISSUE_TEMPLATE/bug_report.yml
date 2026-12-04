@@ -1,0 +1,46 @@
+name: Bug report
+description: A program that fails to parse, compiles wrong, renders wrong, or is unexpectedly slow.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The smallest program that shows the problem is the most useful thing you can give us.
+        The playground's **Copy link** button puts the program in the URL.
+  - type: textarea
+    id: program
+    attributes:
+      label: RegThree program
+      description: The smallest program that reproduces the problem.
+      placeholder: /(?<ring>\t[hotpink-cyan*]{64})(?=spin)/iy
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Error message, screenshot, or `node bin/r3.mjs explain` output. Include console errors if it is a rendering bug.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Playground (browser)
+        - CLI / Node
+        - Embedded runtime in my own app
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Browser, OS and GPU
+      placeholder: Chrome 140, Windows 11, RTX 3060

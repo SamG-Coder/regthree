@@ -1,0 +1,41 @@
+name: Syntax proposal
+description: Propose a new meaning for a regex feature (or a new three.js capability to expose).
+labels: [proposal]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Rule one: **it must look like regex.** Proposals must reuse real regex/PCRE syntax.
+        The best proposals find a meaning that is both useful and a little bit silly.
+  - type: input
+    id: syntax
+    attributes:
+      label: Regex feature
+      description: Which existing regex or PCRE construct would you reuse?
+      placeholder: "(?>…) atomic group, \\K, (*COMMIT), [[:alpha:]] …"
+    validations:
+      required: true
+  - type: textarea
+    id: meaning
+    attributes:
+      label: Proposed meaning
+      description: What should it do in a scene, and why is this regex feature the right one for it?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example program
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: cost
+    attributes:
+      label: Cost
+      description: Does it add draw calls, passes, CPU work per frame? How does it merge with existing draws?
+  - type: textarea
+    id: threejs
+    attributes:
+      label: three.js feature it exposes
+      description: Optional. Link the three.js docs or example it maps to.
