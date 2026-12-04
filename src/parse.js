@@ -165,6 +165,7 @@ class PatternParser {
     const atom = this.parseAtom();
     if (!atom) return null; // comment
     const term = { type: 'term', atom, cls: null, quant: null, looks: [], pos };
+    if (this.mods) term.mods = { ...this.mods }; // lights/cameras: inline modifier state
     for (;;) {
       this.skipX();
       const c = this.peek();
@@ -173,10 +174,12 @@ class PatternParser {
         term.cls = this.parseClass();
       } else if (c === '{' || c === '*' || c === '+' || c === '?') {
         if (term.quant) throw this.err('Nothing to repeat (quantifier already applied)');
+        if (atom.type === 'stage') throw this.err(`Nothing to repeat: \\p{${atom.key}} is a zero-width stage setting (lights like \\p{Point} can be quantified)`);
         if (atom.type === 'anchor' || atom.type === 'space' || atom.type === 'backdrop' || atom.type === 'recurse')
           throw this.err(`Nothing to repeat: ${atom.type === 'space' ? 'a space' : atom.type === 'anchor' ? 'an anchor (lights)' : atom.type === 'recurse' ? 'recursion (?R) — wrap it in a group: ((?R)){3}' : 'a zero-width backdrop'} cannot be quantified`);
         term.quant = this.parseQuant();
       } else if (this.starts('(?=') || this.starts('(?!')) {
+        if (atom.type === 'stage') throw this.err(`Nothing to animate: \\p{${atom.key}} is a stage setting. Put motions on lights or shapes.`);
         term.looks.push(this.parseLook());
       } else if (this.starts('(?#')) {
         this.skipComment();
@@ -220,6 +223,7 @@ class PatternParser {
         this.i += m[0].length;
         return { type: 'shape', shape: 'emoji:' + cp.toString(16), wire: false, pos };
       }
+      if ((e === 'p' || e === 'P') && this.src[this.i + 1] === '{') return parseProperty(this, pos); // lights/cameras
       this.i++;
       const lower = e.toLowerCase();
       const wire = e !== lower;
@@ -252,10 +256,13 @@ class PatternParser {
           this.i += name.length;
           if (this.peek() !== '>') throw this.err("Expected '>' after group name");
           this.i++;
-        } else throw this.err(`Invalid group modifier '(?${this.peek(1) ?? ''}'`);
+        } else if (/[a-z^-]/.test(this.peek(1) ?? '')) return parseModifiers(this, pos); // lights/cameras: (?c-r:…)
+        else throw this.err(`Invalid group modifier '(?${this.peek(1) ?? ''}'`);
       }
       const index = capture ? this.nextGroup() : null;
+      const savedMods = saveModifiers(this); // (?-c) inside a group ends with the group
       const body = this.parseAlt();
+      restoreModifiers(this, savedMods);
       if (this.peek() !== ')') throw this.err("Unterminated group: missing ')'", pos);
       this.i++;
       return { type: 'group', capture, index, layout: name, body, pos };
@@ -374,3 +381,122 @@ class PatternParser {
     return cls;
   }
 }
+
+// --- lights/cameras additions ---------------------------------------------------------------------------------
+// Owned by the lights/shadows/cameras/environment work. Syntax: Unicode property escapes \p{…} / \P{…},
+// inline modifier groups (?c-r:…) / (?t), and the flags a e f l. Kept in one block to make merges boring.
+// Bare \p (plane) and \P (wire plane) still work: only \p{ / \P{ open a property.
+
+Object.assign(FLAGS, { a: 'anamorphic', e: 'environment-backdrop', f: 'fly-camera', l: 'lights-out' });
+
+/** \p{Name} light atoms. Values are the canonical light kind. Names use Unicode "loose matching". */
+export const LIGHTS = {
+  point: 'point', bulb: 'point', lamp: 'point', pointlight: 'point',
+  spot: 'spot', spotlight: 'spot',
+  area: 'area', rectarea: 'area', rectarealight: 'area', panel: 'area', softbox: 'area',
+  hemi: 'hemi', hemisphere: 'hemi', hemispherelight: 'hemi',
+  sun: 'sun', directional: 'sun', directionallight: 'sun',
+  ambient: 'ambient', ambientlight: 'ambient',
+  probe: 'probe', lightprobe: 'probe',
+  candle: 'candle', disco: 'disco', lightning: 'lightning',
+};
+export const LIGHT_KINDS = ['point', 'spot', 'area', 'hemi', 'sun', 'ambient', 'probe', 'candle', 'disco', 'lightning'];
+
+/** \p{Key=Value} stage settings: zero-width, one per program (last one wins). */
+export const STAGE = {
+  shadow: { values: ['soft', 'pcf', 'vsm', 'basic'], bare: 'soft', negate: true },
+  camera: { values: ['perspective', 'ortho', 'iso', 'top', 'front', 'side', 'fisheye', 'panorama', 'planet', 'dolly', 'rail', 'drone'] },
+  fov: { number: [1, 179] },
+  zoom: { number: [0.05, 20] },
+  controls: { values: ['orbit', 'map', 'trackball', 'fly', 'firstperson', 'pointerlock'] },
+  view: { values: ['single', 'split', 'quad'] },
+  env: { values: ['room', 'studio', 'sunset', 'night', 'neon', 'forest', 'void'], bare: 'room', negate: true },
+  blur: { number: [0, 1] },
+  sky: { values: ['clear', 'hazy', 'mars', 'alien'], bare: 'clear', negate: true },
+  time: { number: [0, 24], values: ['cycle', 'dawn', 'noon', 'dusk', 'midnight'] },
+  fog: { values: ['linear', 'exp2', 'soup'], bare: 'exp2', negate: true },
+  exposure: { number: [0, 20] },
+  tone: { values: ['aces', 'agx', 'neutral', 'cineon', 'reinhard', 'linear', 'none'] },
+  mirror: { bare: true },
+  water: { bare: true },
+  reflect: { bare: true },
+};
+const STAGE_ALIASES = { shadows: 'shadow', cam: 'camera', projection: 'camera', environment: 'env', envmap: 'env', fieldofview: 'fov',
+  control: 'controls', viewport: 'view', viewports: 'view', toneMapping: 'tone', tonemapping: 'tone', timeofday: 'time', reflector: 'mirror', cubecamera: 'reflect' };
+export const TIME_NAMES = { dawn: 6.2, noon: 12, dusk: 18.6, midnight: 0 };
+
+/** Inline modifiers (?c-r:…). Defaults: c on, r on, t off. x is PCRE extended mode, scoped like in PCRE. */
+export const MODIFIERS = { c: 'casts shadows', r: 'receives shadows', t: 'camera target', x: 'extended (ignore whitespace)' };
+const MOD_DEFAULTS = { c: true, r: true, t: false };
+
+// Unicode loose matching (UAX #44 LM3): ignore case, whitespace, '_' and '-'.
+const loose = s => s.toLowerCase().replace(/[\s_-]/g, '');
+
+/** Called by PatternParser.parseAtom at "\p{" / "\P{" (p.i points at the 'p'/'P'). */
+function parseProperty(p, pos) {
+  const neg = p.src[p.i] === 'P';
+  const close = p.src.indexOf('}', p.i);
+  if (close < 0 || close >= p.end) throw p.err(`Unterminated property escape: missing '}'. Example: \\p{Spot}`, pos);
+  const body = p.src.slice(p.i + 2, close);
+  p.i = close + 1;
+  const m = /^\s*([^=:]*?)\s*(?:[=:]\s*(.*?)\s*)?$/.exec(body);
+  const rawName = m[1], rawValue = m[2];
+  if (!rawName) throw p.err('Empty property escape \\p{}. Try \\p{Point}, \\p{Spot} or \\p{Shadow=VSM}', pos);
+  const name = loose(rawName);
+  if (LIGHTS[name]) {
+    if (rawValue !== undefined) throw p.err(`Light \\p{${rawName}} takes no value. Color it with a class (\\p{${rawName}}[red 2]) and place it with a layout.`, pos);
+    return { type: 'light', kind: LIGHTS[name], neg, pos };
+  }
+  const key = STAGE[name] ? name : STAGE_ALIASES[name] ?? STAGE_ALIASES[rawName];
+  if (!key) {
+    const s = closest(name, [...Object.keys(LIGHTS), ...Object.keys(STAGE)]);
+    throw p.err(`Unknown property '\\p{${rawName}}'.${s ? ` Did you mean '\\p{${s[0].toUpperCase() + s.slice(1)}}'?` : ''} Lights: ${LIGHT_KINDS.map(k => `\\p{${k}}`).join(' ')}. Settings: ${Object.keys(STAGE).join(' ')}`, pos);
+  }
+  const spec = STAGE[key];
+  const label = key[0].toUpperCase() + key.slice(1);
+  if (neg) {
+    if (!spec.negate) throw p.err(`\\P{${rawName}} means nothing (only Shadow, Env, Sky and Fog can be negated, and lights become anti-lights). Did you mean \\p{${label}…}?`, pos);
+    if (rawValue !== undefined) throw p.err(`\\P{${label}} cannot take a value: negation turns the setting off`, pos);
+    return { type: 'stage', key, value: false, neg: true, pos };
+  }
+  if (rawValue === undefined || rawValue === '') {
+    if (spec.bare === undefined) throw p.err(`\\p{${label}} needs a value: \\p{${label}=${spec.values ? spec.values[0] : spec.number[0]}}${spec.values ? `. Values: ${spec.values.join(' ')}` : ''}`, pos);
+    return { type: 'stage', key, value: spec.bare, neg: false, pos };
+  }
+  if (spec.bare === true) throw p.err(`\\p{${label}} takes no value`, pos);
+  const v = loose(rawValue);
+  if (spec.values?.includes(v)) return { type: 'stage', key, value: v, neg: false, pos };
+  if (spec.number && /^-?\d*\.?\d+$/.test(rawValue)) {
+    const x = +rawValue, [lo, hi] = spec.number;
+    if (x < lo || x > hi) throw p.err(`\\p{${label}=${rawValue}} is out of range (${lo}…${hi})`, pos);
+    return { type: 'stage', key, value: x, neg: false, pos };
+  }
+  const s = spec.values ? closest(v, spec.values) : null;
+  throw p.err(`Invalid value '${rawValue}' for \\p{${label}}.${s ? ` Did you mean '${s}'?` : ''} ${spec.values ? `Values: ${spec.values.join(' ')}` : ''}${spec.number ? `${spec.values ? ' or a' : 'Expected a'} number ${spec.number[0]}…${spec.number[1]}` : ''}`, pos);
+}
+
+/** Called by PatternParser.parseAtom at "(?" followed by a modifier letter, '-' or '^' (p.i points at the '?'). */
+function parseModifiers(p, pos) {
+  const m = /^\?(\^)?([a-z]*)(?:-([a-z]*))?([:)])/.exec(p.src.slice(p.i, p.end));
+  if (!m) throw p.err(`Invalid inline modifier group. Use (?c-r:…) or (?-c). Modifiers: ${Object.entries(MODIFIERS).map(([k, v]) => `${k} = ${v}`).join(', ')}`, pos);
+  const [all, reset, on, off = '', kind] = m;
+  for (const [i, ch] of [...on, ...off].entries()) if (!MODIFIERS[ch]) {
+    throw p.err(`Unknown inline modifier '${ch}'. RegThree modifiers: ${Object.entries(MODIFIERS).map(([k, v]) => `${k} (${v})`).join(', ')}`, p.i + 1 + (reset ? 1 : 0) + (i < on.length ? i : i + 1));
+  }
+  const saved = saveModifiers(p);
+  const mods = { ...(reset ? MOD_DEFAULTS : p.mods ?? MOD_DEFAULTS) };
+  if (reset) p.x = false;
+  for (const ch of on) if (ch === 'x') p.x = true; else mods[ch] = true;
+  for (const ch of off) if (ch === 'x') p.x = false; else mods[ch] = false;
+  p.mods = mods;
+  p.i += all.length;
+  if (kind === ')') return null; // (?-c) applies to the rest of the enclosing group, like PCRE
+  const body = p.parseAlt();
+  if (p.peek() !== ')') throw p.err("Unterminated modifier group: missing ')'", pos);
+  p.i++;
+  restoreModifiers(p, saved);
+  return { type: 'group', capture: false, index: null, layout: null, body, pos };
+}
+function saveModifiers(p) { return { mods: p.mods, x: p.x }; }
+function restoreModifiers(p, s) { p.mods = s.mods; p.x = s.x; }
+// --- end lights/cameras additions ---

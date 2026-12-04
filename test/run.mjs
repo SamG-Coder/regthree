@@ -91,6 +91,8 @@ for (const file of ['README.md', 'docs/SPEC.md', 'docs/LLM_TRAINING_MANUAL.md', 
   blocks.forEach((b, i) => ok(`${file} block ${i + 1}`, () => compile(b)));
 }
 
+lightTests(ok, assert, throws); // lights/cameras (test/lights.mjs)
 console.log(`\n${pass} passed, ${fail} failed`);
 if (process.argv.includes('--explain')) for (const ex of EXAMPLES) console.log(`\n== ${ex.name}\n${ex.src}\n${explain(compile(ex.src))}`);
 process.exit(fail ? 1 : 0);
+import { lightTests } from './lights.mjs'; // hoisted: lights, shadows, cameras, environment
